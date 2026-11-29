@@ -1,0 +1,6 @@
+# Copie para software-factory/factory.conf e ajuste
+PROJECT_NAME="{{PROJECT_NAME}}"
+REPOS="{{WORKSPACE_ROOT}}/{{REPO_API}} {{WORKSPACE_ROOT}}/{{REPO_FRONT}}"   # todos os repositórios de código
+DOCS_REPO="{{DOCS_REPO}}"                   # checkout local do repositório de documentação
+DOCS_PROJECT_PATH="{{DOCS_PROJECT_PATH}}"   # ex.: Clientes/<Cliente>/<Projeto>
+CLICKUP_LIST="{{CLICKUP_LIST}}"

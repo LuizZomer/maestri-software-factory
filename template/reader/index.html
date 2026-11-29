@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Reader</title>
+<style>
+:root{
+  --bg:#f7f7f5; --panel:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --faint:#9a9aa0;
+  --line:#e6e6e3; --soft:#f1f1ee; --accent:#6d4fd8; --accent-soft:#efeafd;
+  --amber:#b7791f; --amber-soft:#fdf3dc; --green:#2f8a4f; --green-soft:#e3f4e8;
+  --blue:#2f6fd0; --blue-soft:#e4eefc; --red:#c0392b; --red-soft:#fbe6e3;
+  --code:#f4f3ef; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
+  --fs:16.5px;
+  --a00:#7c5ce0; --a01:#d4a017; --a02:#3a7bd5; --a03:#d6578f; --a04:#3d9a5d; --a05:#3d9a5d; --a06:#e07b2c; --a07:#4a5a78;
+}
+:root[data-theme="dark"]{
+  --bg:#141416; --panel:#1b1b1e; --ink:#ececee; --muted:#a2a2a8; --faint:#6f6f76;
+  --line:#2b2b30; --soft:#222226; --accent:#a48cff; --accent-soft:#2a2440;
+  --amber:#e8b55a; --amber-soft:#3a2f17; --green:#5ec27f; --green-soft:#17301f;
+  --blue:#7aa8f0; --blue-soft:#18263d; --red:#ef7a6c; --red-soft:#3a1d19;
+  --code:#232327; --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:var(--fs)/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.app{display:grid;grid-template-columns:290px minmax(0,1fr) 230px;height:100vh}
+@media (max-width:1180px){.app{grid-template-columns:260px minmax(0,1fr)}.toc{display:none}}
+@media (max-width:760px){.app{grid-template-columns:1fr}.side{display:none}.side.open{display:block;position:fixed;inset:0;z-index:20}}
+
+/* Sidebar */
+.side{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 14px 40px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.brand .logo{width:30px;height:30px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.brand b{display:block;font-size:15px;letter-spacing:-.01em}
+.brand small{color:var(--muted);font-size:12px}
+.group{margin:6px 0 14px}
+.group-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);cursor:pointer;user-select:none;border-radius:6px}
+.group-h:hover{background:var(--soft)}
+.group-h .chev{transition:transform .15s;font-size:10px;color:var(--faint)}
+.group.closed .chev{transform:rotate(-90deg)}
+.group.closed .items{display:none}
+.task-status{margin:2px 8px 8px;font-size:12px}
+.item{display:flex;align-items:center;gap:9px;padding:6px 8px 6px 10px;border-radius:7px;cursor:pointer;font-size:14px;color:var(--ink);border-left:3px solid transparent;margin:1px 0}
+.item:hover{background:var(--soft)}
+.item.active{background:var(--accent-soft);font-weight:600}
+.item .num{font:600 11.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--faint);width:18px}
+.item .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
+.dot.empty{background:transparent;border:1.5px solid var(--faint)}
+.dot.draft{background:var(--blue)} .dot.wait{background:var(--amber)} .dot.ok{background:var(--green)} .dot.bad{background:var(--red)} .dot.filled{background:var(--muted)}
+.legend{margin:18px 8px 0;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:grid;gap:5px}
+.legend span{display:flex;align-items:center;gap:8px}
+
+/* Main */
+.main{overflow-y:auto;scroll-behavior:smooth}
+.topbar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:10px 28px}
+.crumbs{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs b{color:var(--ink);font-weight:600}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+.live.err i{background:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:4px 9px;font-size:13px;cursor:pointer;line-height:1.3}
+.btn:hover{background:var(--soft)}
+.menu-btn{display:none}
+@media (max-width:760px){.menu-btn{display:inline-block}}
+.wrap{max-width:880px;margin:0 auto;padding:30px 36px 120px}
+.taskstrip{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:22px;box-shadow:var(--shadow)}
+.taskstrip .t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:650;font-size:15px}
+.stages{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.stage{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.stage.in_progress{background:var(--blue-soft);color:var(--blue);border-color:transparent}
+.stage.done{background:var(--green-soft);color:var(--green);border-color:transparent}
+.stage.rejected,.stage.blocked{background:var(--red-soft);color:var(--red);border-color:transparent}
+.stage.skipped{text-decoration:line-through}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);letter-spacing:.01em}
+.pill.wait{background:var(--amber-soft);color:var(--amber)} .pill.ok{background:var(--green-soft);color:var(--green)}
+.pill.draft,.pill.prog{background:var(--blue-soft);color:var(--blue)} .pill.bad{background:var(--red-soft);color:var(--red)}
+.banner{display:flex;gap:12px;align-items:flex-start;background:var(--amber-soft);color:var(--ink);border:1px solid color-mix(in srgb,var(--amber) 35%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:22px;font-size:14.5px}
+.banner b{color:var(--amber)}
+.doc-h{display:flex;align-items:center;gap:10px;margin-bottom:4px;font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;font-weight:650}
+.doc-h .bar{width:22px;height:4px;border-radius:2px;background:var(--accent)}
+
+/* Markdown */
+.md h1{font-size:1.9em;line-height:1.2;letter-spacing:-.02em;margin:.1em 0 .4em}
+.md h2{font-size:1.32em;letter-spacing:-.01em;margin:2.1em 0 .6em;padding-top:.2em;border-top:1px solid var(--line);padding-top:1.1em}
+.md h3{font-size:1.08em;margin:1.6em 0 .4em}
+.md h2:first-child,.md h1+h2{border-top:0;margin-top:1em}
+.md p,.md ul,.md ol{margin:.6em 0}
+.md li{margin:.25em 0}
+.md li>input[type=checkbox]{margin:0 8px 0 -2px;transform:translateY(1px)}
+.md ul:has(>li>input){list-style:none;padding-left:4px}
+.md blockquote{margin:.4em 0 1.2em;padding:8px 14px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;color:var(--ink);font-size:.93em}
+.md blockquote p{margin:.2em 0}
+.md code{font:.86em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:.12em .38em;border-radius:5px}
+.md pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font-size:.88em;line-height:1.55}
+.md pre code{background:none;padding:0}
+.md hr{border:0;border-top:1px solid var(--line);margin:2em 0}
+.md a{color:var(--accent)}
+.md strong{font-weight:650}
+.table-wrap{overflow-x:auto;margin:.9em 0 1.3em;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.md table{border-collapse:collapse;width:100%;font-size:.9em;line-height:1.5}
+.md th{background:var(--soft);text-align:left;font-weight:650;font-size:.92em;color:var(--muted);position:sticky;top:0}
+.md th,.md td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.md tr:last-child td{border-bottom:0}
+.md td:first-child{white-space:nowrap}
+.md tr.flash td{background:var(--amber-soft)}
+.chip{display:inline-block;font:600 .78em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:0 .45em;border-radius:5px;background:var(--accent-soft);color:var(--accent);cursor:pointer;white-space:nowrap}
+.chip:hover{outline:1px solid var(--accent)}
+.empty-doc{color:var(--muted);background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:26px;text-align:center}
+.err{color:var(--red)}
+
+/* TOC */
+.toc{border-left:1px solid var(--line);overflow-y:auto;padding:70px 16px 40px 18px;font-size:13px}
+.toc h4{margin:0 0 10px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid transparent;line-height:1.35}
+.toc a.h3{padding-left:22px;font-size:12.5px}
+.toc a:hover{color:var(--ink)}
+.toc a.on{color:var(--accent);border-left-color:var(--accent);font-weight:600}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;transition:.25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media print{.side,.toc,.topbar{display:none}.app{display:block}.main{overflow:visible}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side">
+    <div class="brand"><div class="logo">SF</div><div><b>Factory Reader</b><small>Software Factory · Maestri</small></div></div>
+    <div id="tree"><div style="padding:8px;color:var(--muted);font-size:13px">Carregando…</div></div>
+    <div class="legend">
+      <span><i class="dot empty"></i> Pendente (template)</span>
+      <span><i class="dot draft"></i> Rascunho</span>
+      <span><i class="dot wait"></i> Aguardando aprovação</span>
+      <span><i class="dot ok"></i> Aprovado / concluído</span>
+      <span><i class="dot bad"></i> Rejeitado / bloqueado</span>
+    </div>
+  </aside>
+  <main class="main" id="main">
+    <div class="topbar">
+      <button class="btn menu-btn" onclick="document.getElementById('side').classList.toggle('open')">☰</button>
+      <div class="crumbs" id="crumbs">—</div>
+      <div class="live" id="live"><i></i><span id="liveTxt">ao vivo</span></div>
+      <button class="btn" title="Diminuir fonte" onclick="font(-1)">A−</button>
+      <button class="btn" title="Aumentar fonte" onclick="font(1)">A+</button>
+      <button class="btn" title="Tema" onclick="theme()">◐</button>
+    </div>
+    <div class="wrap"><div id="strip"></div><div id="banner"></div><div id="doch"></div><article class="md" id="doc"></article></div>
+  </main>
+  <nav class="toc" id="toc"></nav>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/vendor/marked.min.js"></script>
+<script>
+const LABELS={"00-TASK":"Visão da tarefa","01-PRD":"PRD","02-TECHSPEC":"Tech Spec","03-DESIGN":"Design","04-TEST-PLAN":"Plano de testes","05-IMPLEMENTATION":"Implementação","06-QA-REPORT":"Relatório de QA","07-RELEASE":"Release","08-MANUAL-TEST":"Teste manual"};
+const STATUS_TXT={CREATED:"Criada",CLARIFICATION:"Esclarecimento",PRD_IN_PROGRESS:"PRD em andamento",WAITING_PRD_APPROVAL:"Aguardando aprovação do PRD",TECHSPEC_IN_PROGRESS:"Tech Spec em andamento",DESIGN_IN_PROGRESS:"Design em andamento",IMPLEMENTATION_IN_PROGRESS:"Implementação",QA_IN_PROGRESS:"QA em andamento",CORRECTION_REQUIRED:"Correção solicitada",WAITING_QA_APPROVAL:"Aguardando aprovação do QA",RELEASE_IN_PROGRESS:"Release em andamento",WAITING_RELEASE_APPROVAL:"Aguardando autorização de release",COMPLETED:"Concluída",BLOCKED:"Bloqueada"};
+const STAGE_TXT={prd:"PRD",techspec:"Tech Spec",design:"Design",implementation:"Implementação",qa:"QA",release:"Release"};
+let state={tree:null,current:decodeURIComponent(location.hash.slice(1))||null,hash:null,docState:{},taskInfo:{},tpl:{}};
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+marked.use({gfm:true,renderer:{html(t){return esc(t.text||t.raw||"")}}});
+
+async function api(path){const r=await fetch(path,{cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+function setLive(ok,txt){$("live").classList.toggle("err",!ok);$("liveTxt").textContent=txt}
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1800)}
+function font(d){const v=Math.min(21,Math.max(14,(parseFloat(localStorage.fs)||16.5)+d));localStorage.fs=v;document.documentElement.style.setProperty("--fs",v+"px")}
+function theme(){const r=document.documentElement;r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";localStorage.theme=r.dataset.theme}
+(function init(){if(localStorage.fs)document.documentElement.style.setProperty("--fs",localStorage.fs+"px");const t=localStorage.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t})();
+
+function docKey(name){const m=name.match(/(\d\d-[A-Z-]+)$/);return m?m[1]:null}
+const norm=s=>s.replace(/TASK-(?:\d+|XXX)/g,"T").replace(/\s+/g," ").trim();
+function classify(md,k){
+  if(k&&state.tpl[k]&&norm(md)===state.tpl[k])return "empty";
+  const body=md.split("\n").filter(l=>l.trim()&&!/^#|^>|^\|[-| ]+\|$|^- \[ \]\s*$|^```/.test(l.trim()));
+  const sl=(md.split("\n").find(l=>/(Status|STATUS):/.test(l))||"");
+  const st=/[A-Z_]+\s*\|\s*[A-Z_]+/.test(sl)?null:(sl.match(/(?:Status|STATUS):\s*\*{0,2}([A-Z_]+)/)||[])[1];
+  if(/^REJECTED|BLOCKED/.test(st||""))return "bad";
+  if(/^APPROVED|DONE|COMPLETED/.test(st||""))return "ok";
+  if(/WAITING/.test(st||""))return "wait";
+  if(/DRAFT/.test(st||"")&&body.length>6)return "draft";
+  return body.length>6?"filled":"empty";
+}
+function parseTask(md){
+  const g=k=>(md.match(new RegExp("^\\s*"+k+":\\s*\"?([^\"#\\n]*)","m"))||[])[1]?.trim();
+  const stages={};const blk=md.split(/^stages:/m)[1];
+  if(blk){for(const l of blk.split("\n").slice(1)){const m=l.match(/^\s+(\w+):\s*(\w+)/);if(!m)break;stages[m[1]]=m[2]}}
+  return {id:g("task_id"),title:g("title"),status:g("status"),source:g("source"),stages};
+}
+function pillClass(s){if(!s)return"";if(/WAITING/.test(s))return"wait";if(/COMPLETED/.test(s))return"ok";if(/BLOCKED|CORRECTION/.test(s))return"bad";return"prog"}
+
+async function loadTree(){
+  const t=await api("/api/tree");state.tree=t;
+  const tasks=t.groups.filter(g=>/^TASK-/.test(g.name)).sort((a,b)=>b.name.localeCompare(a.name));
+  const mgmt=t.groups.filter(g=>/MANAGEMENT/.test(g.name));
+  const tpl=t.groups.filter(g=>!/^TASK-|MANAGEMENT/.test(g.name));
+  const tplNames=t.groups.flatMap(g=>g.notes).filter(n=>/^TPL-/.test(n)&&!state.tpl[docKey(n)]);
+  await Promise.all(tplNames.map(async n=>{try{const d=await api("/api/note?name="+encodeURIComponent(n));state.tpl[docKey(n)]=norm(d.content)}catch(e){}}));
+  await Promise.all(tasks.flatMap(g=>g.notes).map(async n=>{try{const d=await api("/api/note?name="+encodeURIComponent(n));state.docState[n]=classify(d.content,docKey(n));if(/00-TASK$/.test(n))state.taskInfo[n]=parseTask(d.content)}catch(e){}}));
+  let h="";
+  for(const g of tasks){
+    const ti=state.taskInfo[g.notes.find(n=>/00-TASK$/.test(n))]||{};
+    h+=`<div class="group" data-g="${esc(g.name)}"><div class="group-h" onclick="tog(this)"><span>${esc(g.name)}</span><span class="chev">▼</span></div>`;
+    if(ti.status)h+=`<div class="task-status"><span class="pill ${pillClass(ti.status)}">${esc(STATUS_TXT[ti.status]||ti.status)}</span></div>`;
+    h+=`<div class="items">`+g.notes.map(n=>item(n,docKey(n))).join("")+`</div></div>`;
+  }
+  const mg=[...t.loose,...mgmt.flatMap(g=>g.notes.filter(n=>!/^TPL-/.test(n)))];
+  h+=`<div class="group"><div class="group-h" onclick="tog(this)"><span>Gestão</span><span class="chev">▼</span></div><div class="items">${mg.map(n=>item(n,null,n.replace(/^FACTORY-/,"").replace(/^./,c=>c)+"")).join("")}</div></div>`;
+  const tn=[...mgmt.flatMap(g=>g.notes.filter(n=>/^TPL-/.test(n))),...tpl.flatMap(g=>g.notes)].sort();
+  h+=`<div class="group closed"><div class="group-h" onclick="tog(this)"><span>Templates</span><span class="chev">▼</span></div><div class="items">${tn.map(n=>item(n,docKey(n))).join("")}</div></div>`;
+  $("tree").innerHTML=h;
+  if(!state.current){state.current=(tasks[0]&&(tasks[0].notes.find(n=>/01-PRD$/.test(n))||tasks[0].notes[0]))||mg[0]}
+  markActive();
+}
+function item(n,k,label){
+  const num=k?k.slice(0,2):"";const lbl=label||(k?LABELS[k]||k:n);const ds=state.docState[n];
+  const area=k?`var(--a${num})`:"var(--accent)";
+  return `<div class="item" data-n="${esc(n)}" style="border-left-color:${state.current===n?area:"transparent"}" onclick="openDoc('${esc(n).replace(/'/g,"\\'")}')"><span class="num">${num}</span><span class="lbl">${esc(lbl)}</span>${ds?`<i class="dot ${ds}"></i>`:""}</div>`;
+}
+function tog(el){el.parentElement.classList.toggle("closed")}
+function markActive(){document.querySelectorAll(".item").forEach(e=>{const on=e.dataset.n===state.current;e.classList.toggle("active",on);const k=docKey(e.dataset.n);e.style.borderLeftColor=on?(k?`var(--a${k.slice(0,2)})`:"var(--accent)"):"transparent"})}
+function groupOf(n){return state.tree?.groups.find(g=>g.notes.includes(n))}
+
+async function openDoc(n,keep){
+  state.current=n;location.hash=encodeURIComponent(n);markActive();$("side").classList.remove("open");
+  await renderDoc(keep);
+}
+async function renderDoc(keep){
+  const n=state.current;if(!n)return;
+  let d;try{d=await api("/api/note?name="+encodeURIComponent(n));setLive(true,"ao vivo")}catch(e){setLive(false,"sem conexão");$("doc").innerHTML=`<p class="err">Não foi possível ler “${esc(n)}”: ${esc(e.message)}</p>`;return}
+  if(keep&&d.hash===state.hash)return;
+  const changed=keep&&state.hash&&d.hash!==state.hash;state.hash=d.hash;
+  const y=$("main").scrollTop;
+  const g=groupOf(n);const k=docKey(n);
+  $("crumbs").innerHTML=`${g?esc(g.name)+" › ":""}<b>${esc(k?LABELS[k]||k:n)}</b>`;
+  // faixa da tarefa
+  let strip="";
+  if(g&&/^TASK-/.test(g.name)){
+    const tn=g.notes.find(x=>/00-TASK$/.test(x));
+    if(tn){try{const t=tn===n?d:await api("/api/note?name="+encodeURIComponent(tn));const ti=parseTask(t.content);state.taskInfo[tn]=ti;
+      strip=`<div class="taskstrip"><div class="t">${esc(ti.id||g.name)} <span style="font-weight:500;color:var(--muted)">${esc(ti.title||"")}</span> <span class="pill ${pillClass(ti.status)}">${esc(STATUS_TXT[ti.status]||ti.status||"")}</span></div><div class="stages">${Object.entries(ti.stages).map(([s,v])=>`<span class="stage ${esc(v)}">${esc(STAGE_TXT[s]||s)} · ${esc(v)}</span>`).join("")}</div></div>`}catch(e){}}
+  }
+  $("strip").innerHTML=strip;
+  const cls=/^TPL-/.test(n)?"empty":classify(d.content,k);state.docState[n]=cls;
+  $("banner").innerHTML=cls==="wait"?`<div class="banner"><span>⏳</span><div><b>Aguardando sua aprovação.</b> Leia o documento e responda ao Orchestrator no terminal (ex.: “PRD aprovado” ou o que precisa mudar).</div></div>`:"";
+  $("doch").innerHTML=k?`<div class="doc-h"><span class="bar" style="background:var(--a${k.slice(0,2)})"></span>${esc(LABELS[k]||k)}</div>`:"";
+  const body=d.content.trim();
+  $("doc").innerHTML=cls==="empty"&&k?`<div class="empty-doc">Este documento ainda é o template: a etapa não começou.</div><details style="margin-top:16px"><summary style="cursor:pointer;color:var(--muted)">Ver template</summary>${marked.parse(body)}</details>`:marked.parse(body);
+  enhance();
+  if(keep)$("main").scrollTop=y;else $("main").scrollTop=0;
+  if(changed)toast("Documento atualizado");
+  document.querySelectorAll(`.item[data-n="${CSS.escape(n)}"] .dot`).forEach(e=>e.className="dot "+cls);
+}
+function enhance(){
+  const doc=$("doc");
+  doc.querySelectorAll("table").forEach(t=>{if(t.parentElement.classList.contains("table-wrap"))return;const w=document.createElement("div");w.className="table-wrap";t.replaceWith(w);w.appendChild(t)});
+  // chips de ID (RF-01, RN-03, CA-10, RNF-01, D3, P1)
+  const re=/\b(?:RNF|RF|RN|CA)-\d{1,3}\b|\b[DP]\d{1,2}\b/g;
+  const walker=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest("code,pre,.chip,th")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  const nodes=[];while(walker.nextNode())if(re.test(walker.currentNode.nodeValue))nodes.push(walker.currentNode),re.lastIndex=0;
+  for(const tn of nodes){const f=document.createDocumentFragment();let last=0;tn.nodeValue.replace(re,(m,i)=>{f.append(tn.nodeValue.slice(last,i));const s=document.createElement("span");s.className="chip";s.textContent=m;s.onclick=()=>jump(m,s);f.append(s);last=i+m.length});f.append(tn.nodeValue.slice(last));tn.replaceWith(f)}
+  // TOC
+  const hs=[...doc.querySelectorAll("h2,h3")];hs.forEach((h,i)=>h.id="s"+i);
+  $("toc").innerHTML=hs.length?`<h4>Nesta página</h4>`+hs.map(h=>`<a href="#" data-id="${h.id}" class="${h.tagName.toLowerCase()}" onclick="event.preventDefault();document.getElementById('${h.id}').scrollIntoView({behavior:'smooth'})">${esc(h.textContent)}</a>`).join(""):"";
+  spy(hs);
+}
+function jump(id,from){
+  const cand=[...$("doc").querySelectorAll("td:first-child,li")].find(e=>{const t=e.textContent.trim();return t===id||t.startsWith(id+" ")||t.startsWith(id+" ")||t.startsWith(id+" (")||t.startsWith(id+" —")});
+  if(!cand||cand.contains(from)){toast(id+": definição não encontrada nesta página");return}
+  const row=cand.closest("tr")||cand;row.scrollIntoView({behavior:"smooth",block:"center"});row.classList.add("flash");if(row.tagName!=="TR")row.style.background="var(--amber-soft)";
+  setTimeout(()=>{row.classList.remove("flash");row.style.background=""},1600);
+}
+let io;function spy(hs){io&&io.disconnect();io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){document.querySelectorAll(".toc a").forEach(a=>a.classList.toggle("on",a.dataset.id===e.target.id))}})},{root:$("main"),rootMargin:"-10% 0px -80% 0px"});hs.forEach(h=>io.observe(h))}
+
+window.addEventListener("hashchange",()=>{const n=decodeURIComponent(location.hash.slice(1));if(n&&n!==state.current)openDoc(n)});
+(async()=>{try{await loadTree();await renderDoc(false)}catch(e){setLive(false,"sem conexão");$("doc").innerHTML=`<p class="err">${esc(e.message)}</p>`}
+  setInterval(()=>renderDoc(true),8000);
+  setInterval(()=>loadTree().catch(()=>{}),30000);
+})();
+</script>
+</body>
+</html>

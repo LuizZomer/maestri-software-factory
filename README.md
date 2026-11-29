@@ -1,0 +1,86 @@
+# Maestri Software Factory
+
+Uma **fábrica de software multi-agente** no [Maestri](https://maestri.app) com Claude Code: um **Orchestrator** coordena 6 especialistas, que levam uma task do ClickUp até a PR. O caminho passa por especificação, arquitetura, design, implementação, QA e release, com aprovação humana nos pontos que importam.
+
+```
+ ClickUp ──/agents-flow──▶ Orchestrator (você conversa com ele)
+                              │
+   Lumen ─▶ Girder ─▶ Prisma ─▶ Forja ─▶ Vigia ─▶ Farol ──▶ PRs + docs + comentário PO
+   PRD      TECHSPEC  DESIGN    código    QA       release
+     ▲ aprovação humana            ▲ ciclos de correção (máx. 3)   ▲ aprovação humana
+```
+
+## O que vem no repositório
+
+| Pasta | Conteúdo |
+|---|---|
+| `skills/agents-flow` | `/agents-flow`: entrada de tasks, fila e encerramento pós-merge |
+| `skills/factory-setup` | `/factory-setup`: monta a fábrica num workspace novo |
+| `template/` | Protocolo (com `{{placeholders}}`), board, templates 00–07, os 7 prompts de papel, leitor web, script de limpeza |
+| `docs/` | Como funciona, fluxo de uma task, configuração do Maestri e lições aprendidas |
+| `examples/exemplo-ecommerce` | Protocolo preenchido de um projeto real (sanitizado), como referência |
+
+## Pré-requisitos
+
+- **Maestri** com **Maestro Mode** no terminal do Orchestrator, e as skills `maestri`, `maestri-manager`, `maestri-workspace` e `maestri-portal`, que vêm com o próprio Maestri.
+- **Claude Code** (`claude`) logado. Plano Team recomendado; Pro funciona, com limites menores.
+- **GitHub CLI** (`gh`) logado e com acesso aos repositórios.
+- **ClickUp MCP** conectado ao Claude Code.
+- Um **repositório de documentação** (ex.: InnSpire Docs), com a skill/adaptador de docs do time, se houver.
+- `git` e `python3` (para o leitor web e os scripts).
+
+## Instalação
+
+```bash
+git clone git@github.com:LuizZomer/maestri-software-factory.git
+cd maestri-software-factory
+./install.sh            # cria links no ~/.claude (atualize depois com git pull)
+# ./install.sh --copy   # copia em vez de linkar
+# ./install.sh --dry-run
+```
+
+O script coloca `skills/agents-flow` e `skills/factory-setup` em `~/.claude/skills/` e o `template/` em `~/.claude/software-factory-template/`. Se já existir algo no destino, ele guarda como `.bak.<data>`.
+
+## Primeiro uso num projeto
+
+1. No Maestri, abra o workspace do projeto e um terminal Claude Code com **Maestro Mode** ligado.
+2. Rode **`/factory-setup`**. A skill:
+   - investiga o projeto (CLAUDE.md, docker-compose, scripts, seeds);
+   - pergunta o que faltar: repositórios, repositório de docs, lista do ClickUp, ambiente local e plano;
+   - monta tudo: presets, roles, os 6 agentes, notas, conexões, leitor e partitura;
+   - valida com um teste rápido entre os agentes.
+3. Abra o portal **FACTORY READER** (http://localhost:8765) para ler os documentos formatados.
+
+## Dia a dia
+
+| Comando | O que faz |
+|---|---|
+| `/agents-flow 86abc123` | Abre a task, escolhe a trilha e despacha a primeira etapa |
+| `/agents-flow id1 id2, id3` | A primeira entra; as demais vão para a fila (modo esteira) |
+| `/agents-flow` | Mostra o estado da fábrica (em andamento, aguardando você, fila) |
+| `/agents-flow merged TASK-007` | Depois do seu merge: fecha a task e **limpa o Maestri** (portais, fichário, servidores, branches) |
+
+**Onde você entra** (o resto é automático):
+1. Responder às perguntas de esclarecimento do PRD.
+2. **Aprovar o PRD.**
+3. **Aprovar o QA.** Você recebe um plano de teste manual, se quiser testar.
+4. **Autorizar as PRs.**
+5. Fazer o merge e avisar ("mergeei"), para a limpeza rodar.
+
+**Trilhas:**
+- **Completa** (feature ou regra de negócio): PRD → TECHSPEC → DESIGN → código → QA → release.
+- **Bug rápido:** mini-PRD → código → QA → release.
+- **Bug com UI:** mini-PRD e DESIGN em paralelo → código → QA → release.
+
+No release, o Release Manager **sempre** entrega a PR de código, a PR no repositório de docs e um **comentário curto para o PO** no ClickUp. Ele nunca altera o status da task.
+
+## Documentação
+
+- [Como funciona](docs/como-funciona.md)
+- [Fluxo de uma task, ponta a ponta](docs/fluxo-de-uma-task.md)
+- [Configuração do Maestri (presets, contas, permissões)](docs/configuracao-maestri.md)
+- [Lições aprendidas](docs/licoes-aprendidas.md)
+
+## Licenças de terceiros
+
+`template/reader/vendor/marked.min.js` é o [marked](https://github.com/markedjs/marked) (MIT).
