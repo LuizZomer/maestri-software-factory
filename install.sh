@@ -10,7 +10,10 @@ run(){ echo "+ $*"; [ "$DRY" = 1 ] || "$@"; }
 place(){ # origem destino
   local src="$1" dst="$2"
   if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then echo "= $dst (já aponta para o repo)"; return; fi
-  if [ -e "$dst" ] || [ -L "$dst" ]; then run mv "$dst" "$dst.bak.$(date +%Y%m%d%H%M%S)"; fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    # backup FORA de ~/.claude/skills (senão o Claude Code carrega o backup como skill duplicada)
+    local bk="$CLAUDE_DIR/.software-factory-backups/$(date +%Y%m%d%H%M%S)"; run mkdir -p "$bk"; run mv "$dst" "$bk/"
+  fi
   if [ "$MODE" = link ]; then run ln -s "$src" "$dst"; else run cp -r "$src" "$dst"; fi
 }
 run mkdir -p "$CLAUDE_DIR/skills"

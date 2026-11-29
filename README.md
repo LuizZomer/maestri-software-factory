@@ -39,7 +39,7 @@ cd maestri-software-factory
 # ./install.sh --dry-run
 ```
 
-O script coloca `skills/agents-flow` e `skills/factory-setup` em `~/.claude/skills/` e o `template/` em `~/.claude/software-factory-template/`. Se já existir algo no destino, ele guarda como `.bak.<data>`.
+O script coloca `skills/agents-flow` e `skills/factory-setup` em `~/.claude/skills/` e o `template/` em `~/.claude/software-factory-template/`. Se já existir algo no destino, ele move para `~/.claude/.software-factory-backups/<data>/`, fora da pasta de skills, para não virar skill duplicada.
 
 ## Primeiro uso num projeto
 
