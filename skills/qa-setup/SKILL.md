@@ -28,7 +28,7 @@ Template: `~/.claude/software-factory-template/` (`roles/qa-flow-tester.md`, `re
 3. Você: `maestri arrange "<seu nome>" --name "Regente · QA" --icon brain --color purple`.
 4. Agente: `maestri recruit "Vigia · QA" --preset "Claude Sonnet" --role "QA Flow Tester" --icon shield.checkered --color orange`.
 5. Leitor: copie `reader/` para `~/.qa-flow/<projeto>/reader/` e rode `start.sh` (o leitor mostra as notas visíveis ao terminal que o iniciou: este). Crie o portal: `maestri portal create "http://localhost:8765" "FACTORY READER" --size 1440x900`.
-6. Portal do sistema: `maestri portal create "<URL>" "Portal <Projeto>" --size 1480x860` e ligue ao agente: `maestri connect "Portal <Projeto>" "Vigia · QA" --portal`.
+6. Portal do sistema: `maestri portal create "<URL>" "Portal <Projeto>" --size 1480x860` e ligue ao agente: `maestri connect "Vigia · QA" "Portal <Projeto>"` (agente primeiro e **sem** `--portal`: na ordem portal→agente o Maestri não acha o nome com "·"). Confira com `maestri list` que o portal aparece aninhado sob o Vigia.
 7. Login: se houver credenciais, peça ao Vigia (ask, em segundo plano) para entrar no portal lendo só o `qa.conf`; se for manual, peça ao usuário para logar e avisar.
 8. Valide com um único `ask` curto ao Vigia (abrir o portal, `snapshot`, responder numa linha o título da página e se está logado, sem expor credenciais) e confirme que o leitor responde (`curl localhost:8765/api/tree`).
 
