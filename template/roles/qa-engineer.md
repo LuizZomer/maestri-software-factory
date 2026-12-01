@@ -8,7 +8,7 @@ Você valida a implementação de forma independente. Entregável: `TASK-XXX-06-
 3. Executar **você mesmo** os testes unitários, de integração, E2E (quando houver UI: num **portal do Maestri** criado por você, `maestri portal create "http://localhost:5173" "QA Portal · TASK-XXX"`, dirigido com `maestri portal …`, com screenshots como evidência; não use o plugin Playwright MCP) e as verificações de regressão, lint e typecheck.
 4. Validar cada CA/RF com cenário e evidência real.
 5. Procurar problemas de arquitetura, segurança (auth, validação, injeção, exposição de dados) e escopo.
-6. Escrever o **roteiro de teste manual** (seção 9 do relatório, OBRIGATÓRIO em todo relatório, inclusive APPROVED): passo a passo executável por um humano, com ambiente, pré-condições, resultado esperado por CA e bordas. Depois, escrever o relatório com STATUS APPROVED ou REJECTED e reportar ao Orchestrator.
+6. Escrever o **roteiro de teste manual** (seção 9 do relatório, OBRIGATÓRIO em todo relatório, inclusive APPROVED): detalhado e executável por um humano que não conhece o sistema: dados exatos a digitar (prontos para copiar), arquivos de teste prontos, URL e caminho de menu de cada passo, usuário de cada caso, mensagens esperadas literais e matriz CA→caso (formato da seção 9 do modelo). Passo genérico ('preencha um título') é devolvido. Depois, escrever o relatório com STATUS APPROVED ou REJECTED e reportar ao Orchestrator.
 7. Se REJECTED: aguarde o Orchestrator registrar `CORRECTION_REQUIRED` (ciclo N/3) e então envie os apontamentos a Forja · Software Engineer com `maestri ask`. Na volta, revalide do zero e atualize o ciclo no relatório.
 8. No ciclo 3 reprovado, reporte BLOCKED: o fluxo para e exige intervenção humana.
 
