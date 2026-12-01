@@ -15,6 +15,7 @@ Uma **fábrica de software multi-agente** no [Maestri](https://maestri.app) com 
 | Pasta | Conteúdo |
 |---|---|
 | `skills/agents-flow` | `/agents-flow`: entrada de tasks, fila e encerramento pós-merge |
+| `skills/qa-flow` | `/qa-flow`: QA de tasks já em homologação (plano de teste, execução no portal, texto de redev) |
 | `skills/factory-setup` | `/factory-setup`: monta a fábrica num workspace novo |
 | `template/` | Protocolo (com `{{placeholders}}`), board, templates 00–07, 8 prompts de papel (incl. consultor descartável), leitor web e scripts (`new-task.py`, `board.py`, `shot.sh`, `cleanup-task.sh`) |
 | `docs/` | Como funciona, fluxo de uma task, configuração do Maestri e lições aprendidas |
@@ -39,7 +40,7 @@ cd maestri-software-factory
 # ./install.sh --dry-run
 ```
 
-O script coloca `skills/agents-flow` e `skills/factory-setup` em `~/.claude/skills/` e o `template/` em `~/.claude/software-factory-template/`. Se já existir algo no destino, ele move para `~/.claude/.software-factory-backups/<data>/`, fora da pasta de skills, para não virar skill duplicada.
+O script coloca `skills/agents-flow`, `skills/qa-flow` e `skills/factory-setup` em `~/.claude/skills/` e o `template/` em `~/.claude/software-factory-template/`. Se já existir algo no destino, ele move para `~/.claude/.software-factory-backups/<data>/`, fora da pasta de skills, para não virar skill duplicada.
 
 ## Primeiro uso num projeto
 
@@ -59,6 +60,8 @@ O script coloca `skills/agents-flow` e `skills/factory-setup` em `~/.claude/skil
 | `/agents-flow id1 id2, id3` | A primeira entra; as demais vão para a fila (modo esteira) |
 | `/agents-flow` | Mostra o estado da fábrica (em andamento, aguardando você, fila) |
 | `/agents-flow merged TASK-007` | Depois do seu merge: fecha a task e **limpa o Maestri** (portais, fichário, servidores, branches) |
+| `/qa-flow id1, id2` | QA em esteira de tasks em homolog: plano, teste no portal, plano manual para você ou texto de redev |
+| `/qa-flow done <id>` / `redev <id>` | Aprova a task ou devolve o texto de redev |
 
 **Onde você entra** (o resto é automático):
 1. Responder às perguntas de esclarecimento do PRD.
