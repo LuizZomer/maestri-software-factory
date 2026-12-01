@@ -52,7 +52,7 @@ Aprovação implícita, silêncio ou "parece bom" de outro agente **não contam*
 
 Cada tarefa tem um **fichário `TASK-XXX`** no canvas com as notas:
 `TASK-XXX-00-TASK`, `TASK-XXX-01-PRD`, `TASK-XXX-02-TECHSPEC`, `TASK-XXX-03-DESIGN`, `TASK-XXX-04-TEST-PLAN`, `TASK-XXX-05-IMPLEMENTATION`, `TASK-XXX-06-QA-REPORT`, `TASK-XXX-07-RELEASE`.
-Elas nascem dos templates (`TPL-00-TASK` … `TPL-07-RELEASE`).
+Elas nascem dos arquivos em `software-factory/templates/` (`00-TASK.md` … `07-RELEASE.md`).
 
 ### Leitura humana
 Portal **FACTORY READER** no canvas (`http://localhost:8765`): lê as notas ao vivo, com índice, status por documento e IDs clicáveis. Somente leitura. Se cair: `software-factory/reader/start.sh`, rodado pelo Orchestrator.

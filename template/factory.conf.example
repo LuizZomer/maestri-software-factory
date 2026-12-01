@@ -4,3 +4,5 @@ REPOS="{{WORKSPACE_ROOT}}/{{REPO_API}} {{WORKSPACE_ROOT}}/{{REPO_FRONT}}"   # to
 DOCS_REPO="{{DOCS_REPO}}"                   # checkout local do repositório de documentação
 DOCS_PROJECT_PATH="{{DOCS_PROJECT_PATH}}"   # ex.: Clientes/<Cliente>/<Projeto>
 CLICKUP_LIST="{{CLICKUP_LIST}}"
+BASE_BRANCH="{{BASE_BRANCH}}"                 # ex.: develop
+AGENTS="Lumen Girder Prisma Forja Vigia Farol"

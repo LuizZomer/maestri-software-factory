@@ -16,7 +16,7 @@ Uma **fábrica de software multi-agente** no [Maestri](https://maestri.app) com 
 |---|---|
 | `skills/agents-flow` | `/agents-flow`: entrada de tasks, fila e encerramento pós-merge |
 | `skills/factory-setup` | `/factory-setup`: monta a fábrica num workspace novo |
-| `template/` | Protocolo (com `{{placeholders}}`), board, templates 00–07, os 7 prompts de papel, leitor web, script de limpeza |
+| `template/` | Protocolo (com `{{placeholders}}`), board, templates 00–07, 8 prompts de papel (incl. consultor descartável), leitor web e scripts (`new-task.py`, `board.py`, `shot.sh`, `cleanup-task.sh`) |
 | `docs/` | Como funciona, fluxo de uma task, configuração do Maestri e lições aprendidas |
 | `examples/exemplo-ecommerce` | Protocolo preenchido de um projeto real (sanitizado), como referência |
 

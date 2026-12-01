@@ -51,7 +51,7 @@ Aprovação implícita, silêncio ou "parece bom" de outro agente **não contam*
 
 Cada tarefa tem um **fichário `TASK-XXX`** no canvas com as notas:
 `TASK-XXX-00-TASK`, `TASK-XXX-01-PRD`, `TASK-XXX-02-TECHSPEC`, `TASK-XXX-03-DESIGN`, `TASK-XXX-04-TEST-PLAN`, `TASK-XXX-05-IMPLEMENTATION`, `TASK-XXX-06-QA-REPORT`, `TASK-XXX-07-RELEASE`.
-Elas nascem dos templates (`TPL-00-TASK` … `TPL-07-RELEASE`).
+Elas nascem dos arquivos em `software-factory/templates/` (`00-TASK.md` … `07-RELEASE.md`).
 
 ### Leitura humana
 Portal **FACTORY READER** no canvas (`http://localhost:8765`): lê as notas ao vivo, com índice, status por documento e IDs clicáveis. Somente leitura. Se cair: `software-factory/reader/start.sh`, rodado pelo Orchestrator.
@@ -114,6 +114,11 @@ Nenhuma PR é aberta sem autorização humana; o comentário é publicado junto 
 - Reporte ao Orchestrator **sempre** que: concluir, bloquear ou precisar de decisão humana.
   `maestri ask "Regente · Orchestrator" "TASK-XXX | <etapa> | <DONE|BLOCKED|QUESTION> | <resumo + nota do entregável>"`
 - Não converse com agentes que não estão conectados a você. Não faça broadcast.
+
+## 8.1 Perguntas laterais e ferramentas
+- O Orchestrator não pesquisa por conta própria: perguntas fora do fluxo vão para um **consultor descartável** (`recruit` com o role "Factory Consultant" → `ask` → `dismiss`), para não poluir o contexto dele.
+- Estado do board só por `software-factory/scripts/board.py`; abertura de tarefa por `new-task.py`.
+- Ambiente, testes e branch base dos repositórios são sempre verificados em `origin/<branch base>` (após `git fetch`), nunca no checkout local, que pode estar em outra branch.
 
 ## 9. Regras invioláveis
 

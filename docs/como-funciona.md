@@ -15,7 +15,9 @@
 - **FACTORY-PROTOCOL** (nota): regras que todos leem. Inclui fluxo, estados, donos dos documentos, ambiente local, release e encerramento.
 - **FACTORY-BOARD** (nota): estado global, ou seja, próximo ID, em andamento, aguardando humano, fila por agente, lock do ambiente local e concluídas.
 - **Fichário `TASK-NNN`:** um por tarefa, com as notas 00–08. É apagado na limpeza pós-merge, porque a documentação fica no repositório de docs.
-- **Fichários de área** (00 · MANAGEMENT … 06 · RELEASE): templates `TPL-*`.
+- **Sem fichários de área:** os templates vivem só em `software-factory/templates/*.md` e o Orchestrator os copia ao abrir cada tarefa (`new-task.py`).
+- **Consultor descartável:** perguntas laterais vão para um agente temporário (role `Factory Consultant`), recrutado e dispensado, para não poluir o contexto do Orchestrator.
+- **Scripts** (`software-factory/scripts`): `new-task.py`, `board.py`, `shot.sh`, `cleanup-task.sh`.
 - **Conexões:** Orchestrator ↔ todos; cadeia Lumen↔Girder↔Prisma↔Forja↔Vigia↔Farol; protocolo ↔ todos.
 - **FACTORY READER:** leitor web (porta 8765) das notas, ao vivo.
 
