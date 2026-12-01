@@ -21,6 +21,9 @@
 - **Conexões:** Orchestrator ↔ todos; cadeia Lumen↔Girder↔Prisma↔Forja↔Vigia↔Farol; protocolo ↔ todos.
 - **FACTORY READER:** leitor web (porta 8765) das notas, ao vivo.
 
+## QA Flow (modo enxuto)
+Para tasks já em homologação existe um fluxo separado, só com o Orchestrator, o `Vigia · QA` (role `QA Flow Tester`), o leitor e um portal do sistema: `/qa-setup` e `/qa-flow`. Detalhes em [qa-flow.md](qa-flow.md).
+
 ## Estados
 `CREATED → CLARIFICATION → PRD_IN_PROGRESS → WAITING_PRD_APPROVAL → TECHSPEC_IN_PROGRESS → DESIGN_IN_PROGRESS → IMPLEMENTATION_IN_PROGRESS → QA_IN_PROGRESS ⇄ CORRECTION_REQUIRED → WAITING_QA_APPROVAL → RELEASE_IN_PROGRESS → WAITING_RELEASE_APPROVAL → COMPLETED`. O estado `BLOCKED` pode aparecer em qualquer ponto.
 
