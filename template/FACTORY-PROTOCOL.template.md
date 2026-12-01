@@ -103,6 +103,7 @@ Nenhuma PR é aberta sem autorização humana; o comentário é publicado junto 
 - Recomendado: worktree irmã (`<repo>--feat-TASK-XXX-<slug>`) ou um Floor do Maestri criado pelo Orchestrator (`maestri floor create "TASK-XXX" --from <repo> --branch feat/TASK-XXX-<slug>`).
 
 ## 7.1 Testes de UI (QA)
+- **Roteiro de teste manual obrigatório:** todo `06-QA-REPORT` traz a seção 9 com o passo a passo para o humano testar sozinho (decisão humana, 2026-12-01). O Orchestrator não apresenta o QA ao humano sem ela.
 - Testes de interface/E2E usam um **portal do Maestri** criado pelo próprio QA (`maestri portal create "http://localhost:5173" "QA Portal · TASK-XXX"`), dirigido por `maestri portal …`, com screenshots como evidência. Não usar o plugin Playwright MCP, que abre navegador fora do canvas (decisão humana, 2026-11-29). O portal fica no canvas ao fim, para revisão humana.
 
 ## 7.2 Manutenção da fábrica
