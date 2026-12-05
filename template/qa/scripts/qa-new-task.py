@@ -2,7 +2,7 @@
 """Abre uma task no QA Flow: cria o fichário QA-<id> com 4 notas (TASK, PLANO-IA, ROTEIRO-MANUAL, RELATORIO),
 com a 01-TASK já preenchida, e conecta o fichário ao agente de QA. Rodar no terminal do Orchestrator.
 
-Uso: qa-new-task.py <id-clickup> --title "Título" --text-file task.md [--conf ~/.qa-flow/<proj>/qa.conf] [--dry-run]
+Uso: qa-new-task.py <id-clickup> --title "Título" --text-file task.md [--conf ~/.qa-flow/<proj>/qa.conf] [--agent "Vigia 2 · QA"] [--dry-run]
 Os modelos ficam em ~/.claude/software-factory-template/qa/notes/ (ou ao lado deste script, em ../notes).
 """
 import argparse, os, re, subprocess, sys
@@ -41,11 +41,12 @@ def main():
     ap.add_argument("--title", required=True)
     ap.add_argument("--text-file", required=True)
     ap.add_argument("--conf", default="")
+    ap.add_argument("--agent", default="", help="agente de QA (sobrepõe QA_AGENT do conf), ex.: segundo agente")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", a.id):
         sys.exit("ID inválido.")
-    agent = conf(a.conf).get("QA_AGENT", "Vigia · QA")
+    agent = a.agent or conf(a.conf).get("QA_AGENT", "Vigia · QA")
     stack = f"QA-{a.id}"
     body = open(a.text_file, encoding="utf-8").read().strip()
     fail = 0
@@ -54,7 +55,7 @@ def main():
         if name == "01-TASK":
             tpl = f"# {stack} — 01-TASK · {a.title}\n\n{body}\n"
         fail += 0 if run(["maestri", "note", "create", tpl, "--name", f"{stack}-{name}", "--stack", stack, "--color", color], a.dry_run) else 1
-    fail += 0 if run(["maestri", "connect", stack, agent, "--fichario"], a.dry_run) else 1
+    fail += 0 if run(["maestri", "connect", stack, agent], a.dry_run) else 1
     print(f"\nFichário {stack} {'(simulado) ' if a.dry_run else ''}pronto, ligado a '{agent}'. Falhas: {fail}.")
     sys.exit(1 if fail else 0)
 

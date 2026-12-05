@@ -50,8 +50,8 @@ Aprovação implícita, silêncio ou "parece bom" de outro agente **não contam*
 ## 5. Documentos de uma tarefa
 
 Cada tarefa tem um **fichário `TASK-XXX`** no canvas com as notas:
-`TASK-XXX-00-TASK`, `TASK-XXX-01-PRD`, `TASK-XXX-02-TECHSPEC`, `TASK-XXX-03-DESIGN`, `TASK-XXX-04-TEST-PLAN`, `TASK-XXX-05-IMPLEMENTATION`, `TASK-XXX-06-QA-REPORT`, `TASK-XXX-07-RELEASE`.
-Elas nascem dos arquivos em `software-factory/templates/` (`00-TASK.md` … `07-RELEASE.md`).
+`TASK-XXX-00-TASK`, `TASK-XXX-01-PRD`, `TASK-XXX-02-TECHSPEC`, `TASK-XXX-03-DESIGN`, `TASK-XXX-04-TEST-PLAN`, `TASK-XXX-05-IMPLEMENTATION`, `TASK-XXX-06-QA-REPORT`, `TASK-XXX-07-RELEASE`, `TASK-XXX-08-MANUAL-TEST`.
+Elas nascem dos arquivos em `software-factory/templates/` (`00-TASK.md` … `08-MANUAL-TEST.md`).
 
 ### Leitura humana
 Portal **FACTORY READER** no canvas (`http://localhost:8765`): lê as notas ao vivo, com índice, status por documento e IDs clicáveis. Somente leitura. Se cair: `software-factory/reader/start.sh`, rodado pelo Orchestrator.
@@ -67,6 +67,7 @@ Portal **FACTORY READER** no canvas (`http://localhost:8765`): lê as notas ao v
 | 04-TEST-PLAN / 05-IMPLEMENTATION | Software Engineer | QA, Release |
 | 06-QA-REPORT | QA Engineer | Engineer, Release |
 | 07-RELEASE | Release Manager | Orchestrator |
+| 08-MANUAL-TEST | QA Engineer | humano, Orchestrator |
 
 Para alterar o documento de outro agente: pedir ao dono, ou ao Orchestrator, que registra a decisão no 00-TASK.
 
@@ -103,7 +104,7 @@ Nenhuma PR é aberta sem autorização humana; o comentário é publicado junto 
 - Recomendado: worktree irmã (`<repo>--feat-TASK-XXX-<slug>`) ou um Floor do Maestri criado pelo Orchestrator (`maestri floor create "TASK-XXX" --from <repo> --branch feat/TASK-XXX-<slug>`).
 
 ## 7.1 Testes de UI (QA)
-- **Roteiro de teste manual obrigatório:** todo `06-QA-REPORT` traz a seção 9 com o passo a passo para o humano testar sozinho (decisão humana, 2026-12-01). O Orchestrator não apresenta o QA ao humano sem ela.
+- **Teste manual obrigatório, em nota própria:** o roteiro para o humano fica na nota `TASK-XXX-08-MANUAL-TEST` (aba "Teste manual" do FACTORY READER), nunca no `06-QA-REPORT`, que só aponta para ela. É focado (só o que precisa de olho humano, no máximo 6 blocos `MT-NN`), detalhado (link, ação, valor e esperado por passo) e vem com os **dados já preparados** pelo QA no ambiente, listados com link, para o humano só testar (decisões humanas, 2026-12-01 e 2026-12-05). O Orchestrator não apresenta o QA ao humano sem essa nota nesse padrão.
 - Testes de interface/E2E usam um **portal do Maestri** criado pelo próprio QA (`maestri portal create "http://localhost:5173" "QA Portal · TASK-XXX"`), dirigido por `maestri portal …`, com screenshots como evidência. Não usar o plugin Playwright MCP, que abre navegador fora do canvas (decisão humana, 2026-11-29). O portal fica no canvas ao fim, para revisão humana.
 
 ## 7.2 Manutenção da fábrica
