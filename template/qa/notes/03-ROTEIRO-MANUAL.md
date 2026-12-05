@@ -3,9 +3,14 @@
 
 ## Ambiente e pré-condições
 **Ambiente:** <url> · **Perfil/login:** <usuário> (senha: ver onde está, nunca aqui)
-**Dados de partida:** ...
+**Antes de começar:** ...
+
+## Dados preparados
+| Dado (nome/ID) | Origem (criado pelo QA / já existia) | Usado em | Abrir em (link direto) |
+|---|---|---|---|
 
 ## MT-01 — <título>
+**Por que olho humano:** ...
 - ☐ 1. <ação exata>. **Esperado:** ...
 
 ## Limpeza

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Abre uma tarefa na fábrica: cria o fichário TASK-NNN com as 8 notas, preenche o 00-TASK,
+"""Abre uma tarefa na fábrica: cria o fichário TASK-NNN com as 9 notas, preenche o 00-TASK,
 conecta os agentes e (opcional) registra no FACTORY-BOARD. Rodar no terminal do Orchestrator.
 
 Uso:
@@ -14,7 +14,8 @@ import argparse, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 FACTORY = os.path.dirname(HERE)
 NOTES = [("00-TASK", "slate"), ("01-PRD", "blue"), ("02-TECHSPEC", "purple"), ("03-DESIGN", "pink"),
-         ("04-TEST-PLAN", "green"), ("05-IMPLEMENTATION", "orange"), ("06-QA-REPORT", "#C0392B"), ("07-RELEASE", "yellow")]
+         ("04-TEST-PLAN", "green"), ("05-IMPLEMENTATION", "orange"), ("06-QA-REPORT", "#C0392B"), ("07-RELEASE", "yellow"),
+         ("08-MANUAL-TEST", "#16A085")]
 DEFAULT_AGENTS = "Lumen Girder Prisma Forja Vigia Farol"
 
 
