@@ -117,6 +117,18 @@ body{background:var(--bg);color:var(--ink);font:var(--fs)/1.65 -apple-system,Bli
 .toc a.h3{padding-left:22px;font-size:12.5px}
 .toc a:hover{color:var(--ink)}
 .toc a.on{color:var(--accent);border-left-color:var(--accent);font-weight:600}
+.qa-sub{margin:2px 8px 8px;font-size:12.5px;display:flex;align-items:center;gap:7px;min-width:0}
+.qa-sub .ttl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.qtabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.qtab{font-size:12.5px;padding:4px 11px;border-radius:999px;background:var(--soft);color:var(--muted);border:1px solid var(--line);cursor:pointer}
+.qtab:hover{color:var(--ink)}
+.qtab.on{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:650}
+.md details.sec>summary{cursor:pointer;list-style:none}
+.md details.sec>summary::-webkit-details-marker{display:none}
+.md details.sec>summary>h2::before{content:"▸ ";color:var(--faint)}
+.md details.sec[open]>summary>h2::before{content:"▾ "}
+.md details.sec>summary>h2{border-top:1px solid var(--line);margin-top:1.6em}
+.md details.sec:first-child>summary>h2{border-top:0;margin-top:1em}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;transition:.25s;pointer-events:none}
 .toast.show{opacity:1;transform:translateX(-50%)}
 @media print{.side,.toc,.topbar{display:none}.app{display:block}.main{overflow:visible}}
@@ -151,14 +163,15 @@ body{background:var(--bg);color:var(--ink);font:var(--fs)/1.65 -apple-system,Bli
 <div class="toast" id="toast"></div>
 <script src="/vendor/marked.min.js"></script>
 <script>
-const LABELS={"00-TASK":"Visão da tarefa","01-PRD":"PRD","02-TECHSPEC":"Tech Spec","03-DESIGN":"Design","04-TEST-PLAN":"Plano de testes","05-IMPLEMENTATION":"Implementação","06-QA-REPORT":"Relatório de QA","07-RELEASE":"Release","08-MANUAL-TEST":"Teste manual"};
+const LABELS={"00-TASK":"Visão da tarefa","01-PRD":"PRD","02-TECHSPEC":"Tech Spec","03-DESIGN":"Design","04-TEST-PLAN":"Plano de testes","05-IMPLEMENTATION":"Implementação","06-QA-REPORT":"Relatório de QA","07-RELEASE":"Release","08-MANUAL-TEST":"Teste manual","01-TASK":"Task","02-PLANO-IA":"Plano IA","03-ROTEIRO-MANUAL":"Roteiro manual","04-RELATORIO":"Relatório"};
+const VERDICT={ok:["ok","Aprovado"],bad:["bad","Reprovado"],blocked:["bad","Bloqueado"],testing:["prog","Testando"]};
 const STATUS_TXT={CREATED:"Criada",CLARIFICATION:"Esclarecimento",PRD_IN_PROGRESS:"PRD em andamento",WAITING_PRD_APPROVAL:"Aguardando aprovação do PRD",TECHSPEC_IN_PROGRESS:"Tech Spec em andamento",DESIGN_IN_PROGRESS:"Design em andamento",IMPLEMENTATION_IN_PROGRESS:"Implementação",QA_IN_PROGRESS:"QA em andamento",CORRECTION_REQUIRED:"Correção solicitada",WAITING_QA_APPROVAL:"Aguardando aprovação do QA",RELEASE_IN_PROGRESS:"Release em andamento",WAITING_RELEASE_APPROVAL:"Aguardando autorização de release",COMPLETED:"Concluída",BLOCKED:"Bloqueada"};
 const STAGE_TXT={prd:"PRD",techspec:"Tech Spec",design:"Design",implementation:"Implementação",qa:"QA",release:"Release"};
-let state={tree:null,current:decodeURIComponent(location.hash.slice(1))||null,hash:null,docState:{},taskInfo:{},tpl:{}};
+let state={tree:null,current:decodeURIComponent(location.hash.slice(1))||null,hash:null,docState:{},taskInfo:{},tpl:{},qaInfo:{},closed:{},secOpen:{}};
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-marked.use({gfm:true,renderer:{html(t){return esc(t.text||t.raw||"")}}});
+marked.use({gfm:true,breaks:true,renderer:{html(t){return esc(t.text||t.raw||"")}}});
 
 async function api(path){const r=await fetch(path,{cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
 function setLive(ok,txt){$("live").classList.toggle("err",!ok);$("liveTxt").textContent=txt}
@@ -168,7 +181,7 @@ function theme(){const r=document.documentElement;r.dataset.theme=r.dataset.them
 (function init(){if(localStorage.fs)document.documentElement.style.setProperty("--fs",localStorage.fs+"px");const t=localStorage.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t})();
 
 function docKey(name){const m=name.match(/(\d\d-[A-Z-]+)$/);return m?m[1]:null}
-const norm=s=>s.replace(/TASK-(?:\d+|XXX)/g,"T").replace(/\s+/g," ").trim();
+const norm=s=>s.replace(/TASK-(?:\d+|XXX)|QA-[A-Za-z0-9_]+/g,"T").replace(/\s+/g," ").trim();
 function classify(md,k){
   if(k&&state.tpl[k]&&norm(md)===state.tpl[k])return "empty";
   const body=md.split("\n").filter(l=>l.trim()&&!/^#|^>|^\|[-| ]+\|$|^- \[ \]\s*$|^```/.test(l.trim()));
@@ -186,16 +199,31 @@ function parseTask(md){
   if(blk){for(const l of blk.split("\n").slice(1)){const m=l.match(/^\s+(\w+):\s*(\w+)/);if(!m)break;stages[m[1]]=m[2]}}
   return {id:g("task_id"),title:g("title"),status:g("status"),source:g("source"),stages};
 }
+function qaTitle(md){const l=(md||"").split("\n").find(x=>x.trim())||"";return l.replace(/^#+\s*/,"").replace(/^QA-[\w-]+?(?:\s*[—–-]\s*|-)01-TASK\s*[·:—–-]?\s*/,"").trim()}
+function qaVerdict(md){
+  if(!md)return "testing";
+  const L=md.split("\n");const i=L.findIndex(l=>/veredito/i.test(l));
+  let src=i>=0?(L[i].split(/veredito/i).slice(1).join(" ")+" "+L.slice(i+1,i+3).join(" ")):md;
+  src=src.replace(/^[\s:*_>#-]+/,"");
+  if(/^⏳/.test(src)||/AI[-_ ]?APPROVED\s*\|\s*AI[-_ ]?FAILED/i.test(src))return "testing";
+  const m=src.match(/ai[-_ ]?approved|aprovad|ai[-_ ]?failed|reprovad|blocked|bloquead|testando|testing/i);
+  if(!m)return "testing";
+  const w=m[0].toLowerCase();
+  return /approved|^aprovad/.test(w)?"ok":/failed|reprovad/.test(w)?"bad":/block|bloque/.test(w)?"blocked":"testing";
+}
+function vPill(v){const p=VERDICT[v]||VERDICT.testing;return `<span class="pill ${p[0]}">${p[1]}</span>`}
 function pillClass(s){if(!s)return"";if(/WAITING/.test(s))return"wait";if(/COMPLETED/.test(s))return"ok";if(/BLOCKED|CORRECTION/.test(s))return"bad";return"prog"}
 
 async function loadTree(){
   const t=await api("/api/tree");state.tree=t;
   const tasks=t.groups.filter(g=>/^TASK-/.test(g.name)).sort((a,b)=>b.name.localeCompare(a.name));
   const mgmt=t.groups.filter(g=>/MANAGEMENT/.test(g.name));
-  const tpl=t.groups.filter(g=>!/^TASK-|MANAGEMENT/.test(g.name));
+  const qas=t.groups.filter(g=>/^QA-/.test(g.name));
+  const tpl=t.groups.filter(g=>!/^TASK-|^QA-|MANAGEMENT/.test(g.name));
   const tplNames=t.groups.flatMap(g=>g.notes).filter(n=>/^TPL-/.test(n)&&!state.tpl[docKey(n)]);
   await Promise.all(tplNames.map(async n=>{try{const d=await api("/api/note?name="+encodeURIComponent(n));state.tpl[docKey(n)]=norm(d.content)}catch(e){}}));
   await Promise.all(tasks.flatMap(g=>g.notes).map(async n=>{try{const d=await api("/api/note?name="+encodeURIComponent(n));state.docState[n]=classify(d.content,docKey(n));if(/00-TASK$/.test(n))state.taskInfo[n]=parseTask(d.content)}catch(e){}}));
+  await Promise.all(qas.flatMap(g=>g.notes).map(async n=>{try{const d=await api("/api/note?name="+encodeURIComponent(n));state.docState[n]=classify(d.content,docKey(n));qaNote(n,d.content)}catch(e){}}));
   let h="";
   for(const g of tasks){
     const ti=state.taskInfo[g.notes.find(n=>/00-TASK$/.test(n))]||{};
@@ -203,12 +231,18 @@ async function loadTree(){
     if(ti.status)h+=`<div class="task-status"><span class="pill ${pillClass(ti.status)}">${esc(STATUS_TXT[ti.status]||ti.status)}</span></div>`;
     h+=`<div class="items">`+g.notes.map(n=>item(n,docKey(n))).join("")+`</div></div>`;
   }
+  for(const g of qas){
+    const qi=state.qaInfo[g.name]||{};const cl=state.closed[g.name]?" closed":"";
+    h+=`<div class="group${cl}" data-g="${esc(g.name)}"><div class="group-h" onclick="tog(this)"><span>${esc(g.name)}</span><span class="chev">▼</span></div>`;
+    h+=`<div class="qa-sub">${vPill(qi.verdict)}<span class="ttl" title="${esc(qi.title||"")}">${esc(qi.title||"")}</span></div>`;
+    h+=`<div class="items">`+g.notes.map(n=>item(n,docKey(n))).join("")+`</div></div>`;
+  }
   const mg=[...t.loose,...mgmt.flatMap(g=>g.notes.filter(n=>!/^TPL-/.test(n)))];
   h+=`<div class="group"><div class="group-h" onclick="tog(this)"><span>Gestão</span><span class="chev">▼</span></div><div class="items">${mg.map(n=>item(n,null,n.replace(/^FACTORY-/,"").replace(/^./,c=>c)+"")).join("")}</div></div>`;
   const tn=[...mgmt.flatMap(g=>g.notes.filter(n=>/^TPL-/.test(n))),...tpl.flatMap(g=>g.notes)].sort();
   h+=`<div class="group closed"><div class="group-h" onclick="tog(this)"><span>Templates</span><span class="chev">▼</span></div><div class="items">${tn.map(n=>item(n,docKey(n))).join("")}</div></div>`;
   $("tree").innerHTML=h;
-  if(!state.current){state.current=(tasks[0]&&(tasks[0].notes.find(n=>/01-PRD$/.test(n))||tasks[0].notes[0]))||mg[0]}
+  if(!state.current){state.current=(tasks[0]&&(tasks[0].notes.find(n=>/01-PRD$/.test(n))||tasks[0].notes[0]))||(qas[0]&&(qas[0].notes.find(n=>/04-RELATORIO$/.test(n))||qas[0].notes[0]))||mg[0]}
   markActive();
 }
 function item(n,k,label){
@@ -216,7 +250,8 @@ function item(n,k,label){
   const area=k?`var(--a${num})`:"var(--accent)";
   return `<div class="item" data-n="${esc(n)}" style="border-left-color:${state.current===n?area:"transparent"}" onclick="openDoc('${esc(n).replace(/'/g,"\\'")}')"><span class="num">${num}</span><span class="lbl">${esc(lbl)}</span>${ds?`<i class="dot ${ds}"></i>`:""}</div>`;
 }
-function tog(el){el.parentElement.classList.toggle("closed")}
+function tog(el){const g=el.parentElement;g.classList.toggle("closed");if(g.dataset.g)state.closed[g.dataset.g]=g.classList.contains("closed")}
+function qaNote(n,md){const g=(n.match(/^(QA-.+?)-\d\d-/)||[])[1];if(!g)return;const qi=state.qaInfo[g]||(state.qaInfo[g]={});if(/01-TASK$/.test(n))qi.title=qaTitle(md);if(/04-RELATORIO$/.test(n))qi.verdict=qaVerdict(md)}
 function markActive(){document.querySelectorAll(".item").forEach(e=>{const on=e.dataset.n===state.current;e.classList.toggle("active",on);const k=docKey(e.dataset.n);e.style.borderLeftColor=on?(k?`var(--a${k.slice(0,2)})`:"var(--accent)"):"transparent"})}
 function groupOf(n){return state.tree?.groups.find(g=>g.notes.includes(n))}
 
@@ -239,19 +274,35 @@ async function renderDoc(keep){
     if(tn){try{const t=tn===n?d:await api("/api/note?name="+encodeURIComponent(tn));const ti=parseTask(t.content);state.taskInfo[tn]=ti;
       strip=`<div class="taskstrip"><div class="t">${esc(ti.id||g.name)} <span style="font-weight:500;color:var(--muted)">${esc(ti.title||"")}</span> <span class="pill ${pillClass(ti.status)}">${esc(STATUS_TXT[ti.status]||ti.status||"")}</span></div><div class="stages">${Object.entries(ti.stages).map(([s,v])=>`<span class="stage ${esc(v)}">${esc(STAGE_TXT[s]||s)} · ${esc(v)}</span>`).join("")}</div></div>`}catch(e){}}
   }
+  if(g&&/^QA-/.test(g.name)){
+    qaNote(n,d.content);const qi=state.qaInfo[g.name]||{};
+    strip=`<div class="taskstrip"><div class="t">${esc(g.name)} <span style="font-weight:500;color:var(--muted)">${esc(qi.title||"")}</span> ${vPill(qi.verdict)}</div><div class="qtabs">${g.notes.map(x=>{const xk=docKey(x);return `<span class="qtab${x===n?" on":""}" onclick="openDoc('${esc(x).replace(/'/g,"\\'")}')">${esc(xk?LABELS[xk]||xk:x)}</span>`}).join("")}</div></div>`;
+  }
   $("strip").innerHTML=strip;
   const cls=/^TPL-/.test(n)?"empty":classify(d.content,k);state.docState[n]=cls;
   $("banner").innerHTML=cls==="wait"?`<div class="banner"><span>⏳</span><div><b>Aguardando sua aprovação.</b> Leia o documento e responda ao Orchestrator no terminal (ex.: “PRD aprovado” ou o que precisa mudar).</div></div>`:"";
   $("doch").innerHTML=k?`<div class="doc-h"><span class="bar" style="background:var(--a${k.slice(0,2)})"></span>${esc(LABELS[k]||k)}</div>`:"";
   const body=d.content.trim();
   $("doc").innerHTML=cls==="empty"&&k?`<div class="empty-doc">Este documento ainda é o template: a etapa não começou.</div><details style="margin-top:16px"><summary style="cursor:pointer;color:var(--muted)">Ver template</summary>${marked.parse(body)}</details>`:marked.parse(body);
-  enhance();
+  enhance(g&&/^QA-/.test(g.name)&&/^0[34]-/.test(k||"")?n:null);
   if(keep)$("main").scrollTop=y;else $("main").scrollTop=0;
   if(changed)toast("Documento atualizado");
   document.querySelectorAll(`.item[data-n="${CSS.escape(n)}"] .dot`).forEach(e=>e.className="dot "+cls);
 }
-function enhance(){
+function sections(doc,n){
+  const kids=[...doc.children];if(!kids.some(e=>e.tagName==="H2"))return;
+  const secs=[];let cur=null;
+  for(const e of kids){if(e.tagName==="H2"){const d=document.createElement("details");d.className="sec";const s=document.createElement("summary");e.replaceWith(d);s.appendChild(e);d.appendChild(s);cur=d;secs.push(d)}else if(cur)cur.appendChild(e)}
+  const txt=d=>d.querySelector("summary>h2").textContent.trim();
+  const rod=secs.filter(d=>/rodada/i.test(txt(d)));const lastRod=rod[rod.length-1];
+  for(const d of secs){const key=n+"|"+txt(d);const saved=state.secOpen[key];
+    d.open=saved!==undefined?saved:(/veredito|resultado|redev/i.test(txt(d))||d===lastRod);
+    d.addEventListener("toggle",()=>{state.secOpen[key]=d.open})}
+}
+function goSec(id){const e=document.getElementById(id);if(!e)return;const d=e.closest("details");if(d)d.open=true;e.scrollIntoView({behavior:"smooth"})}
+function enhance(qaSec){
   const doc=$("doc");
+  if(qaSec)sections(doc,qaSec);
   doc.querySelectorAll("table").forEach(t=>{if(t.parentElement.classList.contains("table-wrap"))return;const w=document.createElement("div");w.className="table-wrap";t.replaceWith(w);w.appendChild(t)});
   // chips de ID (RF-01, RN-03, CA-10, RNF-01, D3, P1)
   const re=/\b(?:RNF|RF|RN|CA)-\d{1,3}\b|\b[DP]\d{1,2}\b/g;
@@ -260,7 +311,7 @@ function enhance(){
   for(const tn of nodes){const f=document.createDocumentFragment();let last=0;tn.nodeValue.replace(re,(m,i)=>{f.append(tn.nodeValue.slice(last,i));const s=document.createElement("span");s.className="chip";s.textContent=m;s.onclick=()=>jump(m,s);f.append(s);last=i+m.length});f.append(tn.nodeValue.slice(last));tn.replaceWith(f)}
   // TOC
   const hs=[...doc.querySelectorAll("h2,h3")];hs.forEach((h,i)=>h.id="s"+i);
-  $("toc").innerHTML=hs.length?`<h4>Nesta página</h4>`+hs.map(h=>`<a href="#" data-id="${h.id}" class="${h.tagName.toLowerCase()}" onclick="event.preventDefault();document.getElementById('${h.id}').scrollIntoView({behavior:'smooth'})">${esc(h.textContent)}</a>`).join(""):"";
+  $("toc").innerHTML=hs.length?`<h4>Nesta página</h4>`+hs.map(h=>`<a href="#" data-id="${h.id}" class="${h.tagName.toLowerCase()}" onclick="event.preventDefault();goSec('${h.id}')">${esc(h.textContent)}</a>`).join(""):"";
   spy(hs);
 }
 function jump(id,from){

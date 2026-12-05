@@ -1,10 +1,20 @@
 # QA-XXX — 04-RELATORIO
-> Veredito: ⏳ AI-APPROVED | AI-FAILED
+
+## Veredito
+⏳ testando (AI-APPROVED | AI-FAILED | BLOCKED) · X pass · Y fail · Z blocked
 
 ## Resultado
 | CT | Resultado | Obs |
 |---|---|---|
 
-## Observações fora de escopo
-## Dados criados no ambiente (para limpeza)
-## Texto de redev (se houver FAIL ou observação a abrir)
+## Problemas / Redev
+<um bloco de redev por problema, no formato do papel; "Nenhum." se não houver>
+
+## Dados de teste deixados
+<registros QA-XXX criados/alterados e o estado em que ficaram, para limpeza>
+
+## Perguntas em aberto
+<o que a task não define; "Nenhuma." se não houver>
+
+## Rodada 1
+<data · ambiente/versão testada · resumo: n pass/fail/blocked. Em reteste, acrescente "## Rodada N" abaixo (não apague as anteriores) e atualize as seções acima.>
