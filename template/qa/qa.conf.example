@@ -1,0 +1,10 @@
+# Copiado para ~/.qa-flow/<projeto>/qa.conf pelo /qa-setup (chmod 600; fora de qualquer repositório).
+QA_PROJECT="{{PROJECT}}"
+QA_URL="{{URL}}"
+QA_ENV_KIND="{{homolog|producao-autorizada}}"   # producao-autorizada = o usuário confirmou testar em produção
+QA_LOGIN="{{LOGIN}}"                            # vazio = o usuário faz login manual no portal
+QA_PASSWORD="{{PASSWORD}}"
+QA_ORCH="Regente · QA"
+QA_AGENT="Vigia · QA"
+QA_PORTAL="Portal {{PROJECT}}"
+QA_PRESET="Claude Sonnet"

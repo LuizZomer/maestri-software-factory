@@ -18,6 +18,8 @@ place(){ # origem destino
 }
 run mkdir -p "$CLAUDE_DIR/skills"
 place "$REPO/skills/agents-flow"    "$CLAUDE_DIR/skills/agents-flow"
+place "$REPO/skills/qa-flow"       "$CLAUDE_DIR/skills/qa-flow"
+place "$REPO/skills/qa-setup"      "$CLAUDE_DIR/skills/qa-setup"
 place "$REPO/skills/factory-setup"  "$CLAUDE_DIR/skills/factory-setup"
 place "$REPO/template"              "$CLAUDE_DIR/software-factory-template"
 echo

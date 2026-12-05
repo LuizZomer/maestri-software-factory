@@ -26,3 +26,18 @@
 | Orchestrator respondendo pesquisas laterais inflava o contexto dele | Consultor descartável (`recruit` → `ask` → `dismiss`) |
 | Fichários por área só guardavam templates que já existem em disco | Removidos: templates só em `software-factory/templates/` |
 | Layout do canvas desorganizado a cada fábrica nova | Partitura global `Software Factory` com zonas |
+
+## Rodada 3 (QA Flow, e-commerce em produção)
+| Problema | Solução |
+|---|---|
+| Portal aberto no canvas, mas `maestri portal` dizia "No portal named" | O portal precisa estar **conectado** ao terminal que o usa; conferir em `maestri list` antes de testar |
+| O QA narrava cada passo e poluía o contexto do Orchestrator | Testes em silêncio pelo agente de QA; acompanhamento por notas no leitor e um único feedback final |
+| Plano de teste só existia no chat | `02-PLANO-IA` é escrito **antes** de testar e o status de cada caso é atualizado na nota |
+| Teste em produção podia afetar pedidos reais | Registros `QA-<id>` sempre inativos/rascunho; autorização de produção registrada no `qa.conf` |
+| Clique no switch "Regra ativa" não pegou e a regra seguiu ativa | Depois de clicar em toggles, **ler o estado** (`aria-checked`) antes de salvar |
+| Dois cliques no mesmo seletor abriram e fecharam a lista | Um clique por vez; confirmar o resultado com `snapshot`/screenshot |
+| Botão de confirmação de modal não respondia ao `click()` via JavaScript | Clicar pela ref ou por coordenadas |
+| Logs de console vinham vazios | `logs-start` zera a cada navegação; reiniciar após cada `navigate` ou tratar CT de console como inconclusivo |
+| FACTORY READER parou e as notas novas não apareciam | Conferir `curl localhost:8765/api/tree` e reiniciar com `reader/start.sh` |
+| Nome do projeto vazio quando o diretório não era repositório git | Usar o basename do diretório do workspace, não o git root |
+| `gh pr edit` falha com o aviso de Projects (classic) | Editar título e descrição pela API: `gh api -X PATCH repos/<org>/<repo>/pulls/<n>` |
