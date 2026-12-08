@@ -1,6 +1,6 @@
 ---
 name: qa-flow
-description: Fluxo de QA para tasks do ClickUp que já estão em homologação, em esteira, com um agente de QA que testa em silêncio. Use quando o usuário digitar /qa-flow seguido de um ou mais IDs (separados por espaço ou vírgula), /qa-flow done <id> para encerrar, /qa-flow redev <id> para obter o texto de redev, ou /qa-flow sem argumentos para ver a fila. O plano de teste e o roteiro manual ficam visíveis no FACTORY READER; só o resultado final volta no terminal.
+description: Fluxo de QA para tasks do ClickUp que já estão em homologação, em esteira, com um agente de QA que testa em silêncio. Use quando o usuário digitar /qa-flow seguido de um ou mais IDs (separados por espaço ou vírgula), /qa-flow done <id> para encerrar (comenta um resumo do QA na task do ClickUp), /qa-flow redev <id> para obter o texto de redev, ou /qa-flow sem argumentos para ver a fila. O plano de teste e o roteiro manual ficam visíveis no FACTORY READER; só o resultado final volta no terminal.
 user-invocable: true
 ---
 
@@ -11,7 +11,7 @@ Você é o **Orchestrator do QA**. Quem testa é o agente de QA (padrão `Vigia 
 **Regras invariantes**
 - **Silêncio:** não narre o que está fazendo nem comente testes. Entre o despacho e o resultado final, não escreva mensagens ao usuário (exceto bloqueio real: login ausente, ambiente fora, pergunta que impede testar). O acompanhamento é pelo FACTORY READER.
 - **Quem testa é o agente de QA**, nunca você. Você não navega no portal para testar.
-- **Nunca altere status, comentários ou campos no ClickUp.** O resultado volta só como texto.
+- **Nunca altere status ou campos no ClickUp, e não comente na task em nenhum momento, exceto o único comentário de resumo do `done <id>` (seção 1 e 5).** Fora disso o resultado volta só como texto.
 - Teste somente no ambiente do `qa.conf`; se `QA_ENV_KIND` não for `homolog`, ele precisa ser `producao-autorizada`, e o agente só pode criar/alterar dados `QA-<id>` em **estado que não afete usuários reais** (inativo/rascunho).
 - Credenciais só em `qa.conf`: nunca em nota, mensagem, relatório ou saída.
 - Não feche portais por conta própria. Não invente critérios: o que a task não define vira pergunta em aberto.
@@ -22,7 +22,7 @@ Você é o **Orchestrator do QA**. Quem testa é o agente de QA (padrão `Vigia 
 
 ## 1. Argumentos
 - **Sem argumentos:** mostre a fila em poucas linhas e pare.
-- **`done <id>`:** marque `done` e siga para a próxima da fila.
+- **`done <id>`:** monte o comentário de resumo (template na seção 5) a partir das notas `QA-<id>-02-PLANO-IA` e `04-RELATORIO`, **publique-o na task do ClickUp** com `clickup_create_task_comment` (carregue o schema com ToolSearch se preciso), marque `done` e siga para a próxima da fila. Sem pedir confirmação extra: o `done` já é a autorização. Se o comentário falhar, avise o usuário, mostre o texto em bloco de código para ele colar e marque `done` mesmo assim. Nunca coloque credenciais, URLs internas de evidência ou dados pessoais no comentário.
 - **`redev <id>` (ou o usuário relata um problema):** pegue o texto de redev da nota `QA-<id>-04-RELATORIO`, acrescente o que o usuário relatou, mostre em bloco de código e marque `redev`.
 - **IDs:** separe por espaço/vírgula, remova duplicados, ignore e avise os já na fila. O primeiro roda agora; os demais seguem sozinhos, um por vez, quando o agente liberar (a validação manual do usuário não bloqueia a próxima).
 
@@ -60,3 +60,28 @@ Um problema por bloco, reproduzível por quem não viu o teste, sem opinião de 
 
 ## 4. Fim de rodada
 Ao esvaziar a fila de testes da IA: 3 linhas (quantas `ai-approved` aguardando o usuário, quantas `ai-failed` com redev pronto, o que depende de resposta dele).
+
+## 5. Comentário de resumo no ClickUp (só no `done`)
+Resumo curto, sem passo a passo (o detalhe fica no FACTORY READER). Texto em português, exatamente neste template, sem seções vazias (omita a linha se não houver conteúdo, ou escreva "Nenhum."):
+
+```
+✅ QA concluído: <título da task>
+
+Resultado: <APROVADO | APROVADO COM RESSALVAS> · <X> pass · <Y> fail · <Z> blocked
+Ambiente: <host de QA_URL> (<QA_ENV_KIND>) · Data: <AAAA-MM-DD>
+
+O que foi testado
+- <área/regra 1, em uma linha>
+- <área/regra 2, em uma linha>
+(máx. 8 itens, agrupando casos parecidos; sem IDs de CT)
+
+Validado manualmente pelo responsável
+- <resumo do roteiro manual executado, em 1 a 3 linhas>
+
+Fora do escopo / não coberto
+- <casos BLOCKED ou não testáveis e o motivo, em uma linha cada; "Nenhum.">
+
+Observações
+- <perguntas em aberto, achados sem severidade, dados de teste QA-<id> deixados no ambiente; "Nenhuma.">
+```
+Regras: `APROVADO COM RESSALVAS` quando houve `blocked` ou observação relevante; se foram feitos redevs antes, acrescente "Rodadas: N". O comentário é pós-validação humana (o `done` é do usuário), então não repita o veredito da IA como se fosse só dela.
