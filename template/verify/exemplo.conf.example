@@ -1,0 +1,8 @@
+# Copie para software-factory/verify/<nome-do-repo>.conf e ajuste. Tudo opcional: sem isto o verify.sh detecta pelo package.json.
+# {files} = arquivos de código alterados no diff (ts/js/tsx/jsx/vue)
+VERIFY_LINT="npx eslint {files}"
+VERIFY_TYPECHECK="npx tsc --noEmit"
+VERIFY_TEST_RELATED="npx jest --findRelatedTests {files}"      # vitest: "npx vitest related --run {files}"
+VERIFY_TEST_FULL="npm test --silent"
+VERIFY_BUILD="npm run build"
+VERIFY_BUILD_TRIGGERS="tsconfig|package\.json|vite\.config|next\.config|nest-cli|\.d\.ts$"   # o fast só roda o build se o diff casar

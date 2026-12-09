@@ -12,12 +12,12 @@
 | Farol · Release Manager | PRs, repositório de docs e comentário para o PO | `07-RELEASE` | Haiku (Sonnet para docs longas) |
 
 ## Peças no canvas
-- **FACTORY-PROTOCOL** (nota): regras que todos leem. Inclui fluxo, estados, donos dos documentos, ambiente local, release e encerramento.
+- **FACTORY-PROTOCOL** (nota, core curto): regras que todos leem (trilhas, estados, donos dos documentos, comunicação, regras invioláveis). Ambiente/testes, release e esteira ficam em `software-factory/protocol/*.md`, lidos só por quem precisa.
 - **FACTORY-BOARD** (nota): estado global, ou seja, próximo ID, em andamento, aguardando humano, fila por agente, lock do ambiente local e concluídas.
 - **Fichário `TASK-NNN`:** um por tarefa, com as notas 00–08. É apagado na limpeza pós-merge, porque a documentação fica no repositório de docs.
 - **Sem fichários de área:** os templates vivem só em `software-factory/templates/*.md` e o Orchestrator os copia ao abrir cada tarefa (`new-task.py`).
 - **Consultor descartável:** perguntas laterais vão para um agente temporário (role `Factory Consultant`), recrutado e dispensado, para não poluir o contexto do Orchestrator.
-- **Scripts** (`software-factory/scripts`): `new-task.py`, `board.py`, `shot.sh`, `cleanup-task.sh`.
+- **Scripts** (`software-factory/scripts`): `new-task.py` (por trilha), `board.py`, `verify.sh`, `release.sh`, `metrics.py`, `shot.sh`, `cleanup-task.sh`.
 - **Conexões:** Orchestrator ↔ todos; cadeia Lumen↔Girder↔Prisma↔Forja↔Vigia↔Farol; protocolo ↔ todos.
 - **FACTORY READER:** leitor web (porta 8765) das notas, ao vivo.
 
