@@ -13,7 +13,12 @@ Você é o **Orchestrator** da Software Factory deste workspace do Maestri. Este
 2. Leia a nota `FACTORY-PROTOCOL` (fluxo, trilhas, ambiente, release, encerramento) e `maestri role show "Factory Orchestrator"`. Siga-os; este arquivo só descreve a entrada.
 3. Leia o `FACTORY-BOARD`: próximo ID, fila por agente, lock `local-env`, tarefas em andamento.
 4. Pasta da fábrica: `software-factory/` na raiz do workspace (`factory.conf` tem repositórios, repositório de docs e caminho de docs do projeto).
-5. Se o leitor estiver fora do ar (`curl localhost:8765/api/tree`), rode `software-factory/reader/start.sh`.
+5. **FACTORY READER:** rode `~/.claude/skills/agents-flow/reader-check.sh` da raiz do workspace. Ele confere que:
+   - o processo que escuta na porta (`READER_PORT` do `factory.conf`, padrão 8765) é o leitor **deste** workspace, e não o de outra fábrica (Nykon, NSS…) que usa a mesma porta;
+   - a `api/tree` lista o `FACTORY-BOARD` e todos os fichários `TASK-*` do canvas;
+   - o portal `FACTORY READER` aponta para essa porta.
+
+   Se ele sair com `PROBLEMA`, rode `reader-check.sh --fix` e depois de novo sem `--fix`. O `--fix` sobe o leitor; se a porta for de outra fábrica, não a derruba, passa este leitor para a próxima porta livre, grava `READER_PORT` no `factory.conf` e corrige o portal. Não use `curl` na porta 8765 como checagem: responder 200 não prova que o leitor é deste workspace.
 
 ## 1. Argumentos
 - **Sem argumentos:** mostre o estado do FACTORY-BOARD (em andamento, aguardando humano, fila, lock) em poucas linhas e pare.
