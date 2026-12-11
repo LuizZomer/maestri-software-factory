@@ -3,6 +3,7 @@
 
 Uso (rodar no terminal do Orchestrator/Maestro):
   board.py show
+  board.py status                                   (resumo curto: andamento, aguardando, filas, lock; use no lugar do show)
   board.py next-id [--bump]
   board.py task-set TASK-001 [--title T] [--status S] [--stage E] [--owner A] [--block B]
   board.py queue Lumen [--busy "TASK-001 (PRD)"] [--queue "TASK-002"]    (use "—" para limpar)
@@ -108,6 +109,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show")
+    sub.add_parser("status")
     p = sub.add_parser("next-id"); p.add_argument("--bump", action="store_true")
     p = sub.add_parser("task-set"); p.add_argument("task")
     for f in ("title", "status", "stage", "owner", "block"):
@@ -123,6 +125,23 @@ def main():
 
     if a.cmd == "show":
         print(b.text()); return
+    if a.cmd == "status":
+        real = lambda r: r and r[0] not in (DASH, "")
+        print("Próximo ID:", next(l.strip() for l in b.lines[b.section("Próximo ID")[0] + 1:] if l.strip()))
+        lk = b.rows("Lock do ambiente local")
+        print("Lock local-env:", " · ".join(lk[0][1]) if lk else "?")
+        for title in ("Em andamento", "Aguardando humano"):
+            rs = [c for _, c in b.rows(title) if real(c)]
+            print(f"{title}: " + ("—" if not rs else ""))
+            for c in rs:
+                print("  - " + " | ".join(x for x in c if x and x != DASH))
+        qs = [c for _, c in b.rows("Fila por agente") if len(c) > 2 and (c[1] != DASH or c[2] != DASH)]
+        print("Agentes ocupados/fila: " + ("todos livres" if not qs else ""))
+        for c in qs:
+            print(f"  - {c[0]}: ocupado com {c[1]}; fila {c[2]}")
+        done = [c for _, c in b.rows("Concluídas") if real(c)]
+        print(f"Concluídas: {len(done)}")
+        return
     if a.cmd == "next-id":
         s, e = b.section("Próximo ID")
         idx = next(i for i in range(s + 1, e) if b.lines[i].strip())

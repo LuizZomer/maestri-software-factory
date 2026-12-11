@@ -27,5 +27,11 @@
 | # | Pergunta | Resposta | Respondido por |
 |---|---|---|---|
 
+## 14. Notas técnicas (só trilha Médio: o mini-TECHSPEC, escrito pela Lumen; na Full isto é o 02-TECHSPEC)
+- Arquivos/módulos a tocar (caminhos reais):
+- Contratos / DTOs / migrations afetados:
+- Riscos:
+- Testes que cobrem cada CA:
+
 ## Aprovação
 - Aprovado por: — · Data: —

@@ -8,7 +8,7 @@
 | O Maestri troca "/" por "-" nos nomes de nota | Use `TASK-NNN-01-PRD` |
 | `maestri connect A B --note` aplica o tipo aos dois lados | Não passe `--note`/`--fichario` ao ligar nota↔agente |
 | Agente trava em pedido de permissão sem ninguém ver | Monitor no Orchestrator + `--add-dir` nos presets + screenshots em `./shots` |
-| Agentes liam `.env` e o classificador bloqueava | Banco via `docker exec ... psql` e login via seed, documentados no §6.1 do protocolo |
+| Agentes liam `.env` e o classificador bloqueava | Banco via `docker exec ... psql` e login via seed, documentados em `protocol/ambiente.md` |
 | Container/Vite não recarregam ao trocar branch no WSL | Reiniciar a API e o front depois de trocar de branch, e conferir 200/401 |
 | Documentação foi para `docs/` no repositório de código | Documentação **só** no repositório de docs; nada de arquivos de trabalho nos repositórios |
 | Canvas poluído depois do merge | `/agents-flow merged` + `cleanup-task.sh`; portais sempre com `TASK-NNN` no nome |

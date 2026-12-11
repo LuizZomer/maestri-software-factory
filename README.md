@@ -17,8 +17,10 @@ Uma **fábrica de software multi-agente** no [Maestri](https://maestri.app) com 
 | `skills/agents-flow` | `/agents-flow`: entrada de tasks, fila e encerramento pós-merge |
 | `skills/qa-flow` | `/qa-flow`: QA em esteira de tasks já em homologação; o agente de QA testa em silêncio, plano e roteiro manual ficam no FACTORY READER, texto de redev no fim |
 | `skills/qa-setup` | `/qa-setup`: workspace enxuto só de QA (Orchestrator + Vigia · QA + FACTORY READER + portal), pergunta URL e credenciais |
-| `skills/factory-setup` | `/factory-setup`: monta a fábrica num workspace novo |
-| `template/` | Protocolo (com `{{placeholders}}`), board, templates 00–07, 8 prompts de papel (incl. consultor descartável), leitor web e scripts (`new-task.py`, `board.py`, `shot.sh`, `cleanup-task.sh`) e o kit de QA (`template/qa/`: modelos de nota, `qa.conf.example`, `qa-new-task.py`) |
+| `skills/factory-setup` | `/factory-setup`: monta a fábrica num workspace novo (ou atualiza uma existente) |
+| `skills/factory-metrics` | `/factory-metrics`: onde o tempo da fábrica está indo (IA × espera humana, por etapa e trilha) |
+| `skills/fast-verify` | `/fast-verify`: roda só o que o diff exige (lint, typecheck, testes relacionados) em qualquer repositório |
+| `template/` | Protocolo core (com `{{placeholders}}`), board, templates 00–08, 8 prompts de papel (incl. consultor descartável), leitor web e scripts (`new-task.py`, `board.py`, `verify.sh`, `release.sh`, `metrics.py`, `shot.sh`, `cleanup-task.sh`), apêndices do protocolo (`template/protocol/`) e o kit de QA (`template/qa/`: modelos de nota, `qa.conf.example`, `qa-new-task.py`) |
 | `docs/` | Como funciona, QA Flow, fluxo de uma task, configuração do Maestri e lições aprendidas |
 | `examples/exemplo-ecommerce` | Protocolo preenchido de um projeto real (sanitizado), como referência |
 
@@ -72,10 +74,12 @@ O script coloca `skills/agents-flow`, `skills/qa-flow`, `skills/qa-setup` e `ski
 4. **Autorizar as PRs.**
 5. Fazer o merge e avisar ("mergeei"), para a limpeza rodar.
 
-**Trilhas:**
-- **Completa** (feature ou regra de negócio): PRD → TECHSPEC → DESIGN → código → QA → release.
-- **Bug rápido:** mini-PRD → código → QA → release.
-- **Bug com UI:** mini-PRD e DESIGN em paralelo → código → QA → release.
+**Trilhas** (o Orchestrator dimensiona e registra o motivo; cada trilha cria só as notas e conecta só os agentes de que precisa):
+- **Express** (ajuste pontual, ≲ 2h): Forja (`verify fast`) → Vigia só prepara o teste manual → você testa → release. Sem PRD, TECHSPEC, DESIGN nem relatório de QA.
+- **Médio** (escopo claro, sem impacto de arquitetura): Lumen (PRD + notas técnicas, numa rodada) → aprovação do PRD → (Prisma se houver UI) → Forja → Vigia → aprovação do QA → release. Sem Girder/Opus.
+- **Full** (feature ampla, arquitetura/contrato): PRD → TECHSPEC → DESIGN → código → QA → release.
+
+**Velocidade e tokens** (detalhes em `docs/velocidade-e-tokens.md`): testes escopados ao diff com `verify.sh` e reaproveitamento por commit, `release.sh` para a parte mecânica da PR, protocolo dividido em core + apêndices lidos sob demanda, notas por trilha, reinício de sessão condicional e métricas por etapa (`/factory-metrics`).
 
 No release, o Release Manager **sempre** entrega a PR de código, a PR no repositório de docs e um **comentário curto para o PO** no ClickUp. Ele nunca altera o status da task.
 

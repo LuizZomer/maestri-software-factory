@@ -21,6 +21,8 @@ place "$REPO/skills/agents-flow"    "$CLAUDE_DIR/skills/agents-flow"
 place "$REPO/skills/qa-flow"       "$CLAUDE_DIR/skills/qa-flow"
 place "$REPO/skills/qa-setup"      "$CLAUDE_DIR/skills/qa-setup"
 place "$REPO/skills/factory-setup"  "$CLAUDE_DIR/skills/factory-setup"
+place "$REPO/skills/factory-metrics" "$CLAUDE_DIR/skills/factory-metrics"
+place "$REPO/skills/fast-verify"     "$CLAUDE_DIR/skills/fast-verify"
 place "$REPO/template"              "$CLAUDE_DIR/software-factory-template"
 echo
 echo "Pronto ($MODE). Abra o Claude Code num terminal Maestro do Maestri e rode /factory-setup no workspace do projeto."
