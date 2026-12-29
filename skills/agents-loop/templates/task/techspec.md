@@ -9,7 +9,7 @@ status: rascunho          # rascunho | aprovado
 |---|---|---|
 ## 3. Contratos, entidades e migrations
 ## 4. Validação, erros e permissões
-## 5. Interface (telas, estados, componentes; "N/A" se não houver)
+## 5. Interface (como o design.md vira componentes e arquivos; "N/A" se não houver)
 ## 6. Testes
 | CA | Tipo (unit/integração/e2e) | Como o Vigia prova |
 |---|---|---|

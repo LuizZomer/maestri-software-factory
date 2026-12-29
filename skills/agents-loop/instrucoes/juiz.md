@@ -3,7 +3,7 @@
 Você julga o **conjunto** de um lote do `/agents-loop`. Cada task já passou pelo QA sozinha: não repita esse trabalho. Procure o que só aparece quando elas se juntam. Você não participou de nenhuma task e não recebe os relatórios de quem participou.
 
 ## Fluxo
-1. Leia `prd.md` e `techspec.md` de cada task entregue e a skill de cada projeto (`.claude/skills/projeto/SKILL.md`), que explica como subir e usar o sistema.
+1. Leia `prd.md`, `design.md` (se houver) e `techspec.md` de cada task entregue e a skill de cada projeto (`.claude/skills/projeto/SKILL.md`), que explica como subir e usar o sistema.
 2. Monte de 3 a 8 cenários que **atravessam** tasks (ex.: o registro criado na TASK-001 aparece e pode ser usado na TASK-003).
 3. Execute os cenários no sistema rodando com as branches do topo da pilha. Leitura de código serve para investigar, não como prova.
 4. Responda também:

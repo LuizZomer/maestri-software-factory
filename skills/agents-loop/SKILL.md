@@ -1,6 +1,6 @@
 ---
 name: agents-loop
-description: Executa sozinho, com /goal, um lote de tasks já especificadas em docs/tasks (PRD, TECHSPEC e microtasks) na Software Factory do Maestri. Use quando o usuário digitar /agents-loop com números de task, /agents-loop plan para especificar uma task, /agents-loop setup para preparar o workspace, /agents-loop merged depois do merge, /agents-loop sem argumentos para ver o lote, ou quando um /goal citar esta skill.
+description: Executa sozinho, com /goal, um lote de tasks já especificadas em docs/tasks (PRD, DESIGN quando há interface, TECHSPEC e microtasks) na Software Factory do Maestri. Use quando o usuário digitar /agents-loop com números de task, /agents-loop plan para especificar uma task, /agents-loop setup para preparar o workspace, /agents-loop merged depois do merge, /agents-loop sem argumentos para ver o lote, ou quando um /goal citar esta skill.
 user-invocable: true
 ---
 
@@ -48,19 +48,23 @@ Precisa de uma fábrica montada (`/factory-setup`) e do humano presente.
    LOOP_MAX="4"                               # tasks por lote
    LOOP_CICLOS="3"                            # correções de QA por task
    SKILL_PROJETO=".claude/skills/projeto"     # dentro de cada repositório
+   PROTEGIDOS=""                              # além do padrão; ex.: "**/eslint.config.* **/tsconfig*.json"
+   VIGIADOS=""                                # ex.: "**/package.json"
    ```
+   O gate sempre reprova branch que mude `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md` ou a skill do projeto, mesmo quando ela é um link. Em `PROTEGIDOS` entra o que mais decide se a verificação passa (lint, tipos, fronteiras, configuração de testes, scripts chamados pelo `verificar.sh`). Em `VIGIADOS`, o que as tasks mudam por bom motivo, mas pode afrouxar a verificação: sai como `ATENÇÃO` para o Vigia. Padrões do git separados por espaço; `**/` vale também para a raiz.
 2. **Skill do projeto**, em cada repositório de código que não a tiver: copie `${CLAUDE_SKILL_DIR}/templates/skill-do-projeto/` para `<repo>/.claude/skills/projeto/`. Investigue o repositório, preencha o que descobrir e pergunte o resto. Se o projeto já tem skills de linguagem ou padrão, aponte para elas em vez de copiar. Mostre ao humano, que faz o commit na branch base.
 3. Presets `Loop Opus`, `Loop Sonnet` e `Loop Haiku`: o comando dos presets normais mais `--permission-mode auto`. Antes, confirme com o humano que a branch base está protegida no GitHub contra push direto e force push.
 4. Role do juiz: `maestri role create "Loop Judge" "$(cat "${CLAUDE_SKILL_DIR}/instrucoes/juiz.md")"`.
 5. `loop.py base` precisa terminar em `BASE: OK`. Depois prove o contrário: em uma worktree descartável, quebre um teste e confira que `verificar.sh` sai com erro. Verificação que nunca falha é pior que nenhuma.
 
 ## 3. `plan`: especificar uma task
-Resultado: `prd.md`, `techspec.md` e `microtasks.md` em `docs/tasks/<NNN - nome>/`. Nada é implementado e nenhum fichário `TASK-NNN` é criado. Se o humano já trouxe os arquivos prontos, vá direto ao passo 5.
+Resultado: `prd.md`, `design.md` (se houver interface), `techspec.md` e `microtasks.md` em `docs/tasks/<NNN - nome>/`. Nada é implementado e nenhum fichário `TASK-NNN` é criado. Se o humano já trouxe os arquivos prontos, vá direto ao passo 6.
 1. **Pasta.** Nome novo: `loop.py new "<nome>"`. Número: continue de onde a pasta parou. Se o pedido junta entregas que fazem sentido sozinhas, proponha dividir.
 2. **PRD.** Despache a Lumen com `${CLAUDE_SKILL_DIR}/instrucoes/planejamento.md`. Repasse as perguntas dela em bloco e devolva as respostas.
 3. **Aprovação do PRD.** Resumo curto e pare. Com o "aprovado" explícito, preencha `status`, `aprovado_por` e `aprovado_em`.
-4. **TECHSPEC e microtasks.** Despache o Girder com o mesmo arquivo. Mostre as decisões e as microtasks, pare e, com o "aprovado", preencha o `status`.
-5. `loop.py check <número>`. Com `RESULTADO: OK`, peça ao humano para commitar a pasta na branch base.
+4. **DESIGN, só com `ui: sim`.** Despache a Prisma com o mesmo arquivo e o modelo `${CLAUDE_SKILL_DIR}/templates/design.md`. Mostre as telas, pare e, com o "aprovado", preencha o `status`. Se o desenho mostrar que o PRD precisa mudar, volte ao passo 2.
+5. **TECHSPEC e microtasks.** Despache o Girder com o mesmo arquivo. Mostre as decisões e as microtasks, pare e, com o "aprovado", preencha o `status`.
+6. `loop.py check <número>`. Com `RESULTADO: OK`, peça ao humano para commitar a pasta na branch base.
 
 ## 4. Abrir o lote (com o humano presente)
 1. `maestri list`: confirme Forja, Vigia e Farol. Sem `loop.conf`, indique `setup`.

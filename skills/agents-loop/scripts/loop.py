@@ -18,7 +18,8 @@ Rode de dentro do workspace (acha software-factory/factory.conf subindo as pasta
   loop.py close [--forcar "motivo"]           encerra o lote
   loop.py merged TASK-001                     confere os PRs no GitHub e marca a task como mergeada
 
-REPOS e BASE_BRANCH vêm do factory.conf; o resto, de software-factory/loop/loop.conf (TASKS_DIR, LOOP_MAX, LOOP_CICLOS, SKILL_PROJETO).
+REPOS e BASE_BRANCH vêm do factory.conf; o resto, de software-factory/loop/loop.conf (TASKS_DIR, LOOP_MAX, LOOP_CICLOS, SKILL_PROJETO,
+PROTEGIDOS, VIGIADOS).
 Este script não conhece linguagem nem framework: a verificação é o scripts/verificar.sh da skill de cada projeto.
 Estado em software-factory/loop/LOTE-NN.json. Códigos: 0 OK, 1 falha ou pendência, 2 uso, 3 task bloqueada.
 """
@@ -75,6 +76,9 @@ TASKS = os.path.normpath(os.path.join(ROOT, C.get("TASKS_DIR") or "docs/tasks"))
 SKILL_PROJ = (C.get("SKILL_PROJETO") or ".claude/skills/projeto").strip("/")
 LOTE_MAX = int(C.get("LOOP_MAX") or 4)
 CICLOS = int(C.get("LOOP_CICLOS") or 3)
+# Regras do próprio loop: a branch da task não pode mudá-las. PROTEGIDOS soma a estes; não substitui.
+PROTEGIDOS = ["**/.agents/**", "**/.claude/**", "**/AGENTS.md", "**/CLAUDE.md"] + (C.get("PROTEGIDOS") or "").split()
+VIGIADOS = (C.get("VIGIADOS") or "").split()      # mudança permitida, mas o Vigia precisa conferir
 
 
 def git(repo, *args, check=False):
@@ -100,6 +104,41 @@ def tid(x):
     if re.fullmatch(r"INT-\d+-\d+", x.strip(), re.I):
         return x.strip().upper()
     die(f"Identificador inválido: {x}", 2)
+
+
+def caminho_real(repo, ref, path):
+    """Segue os links simbólicos de `path` como estão em `ref`. Devolve os links do caminho e o destino final."""
+    achados, feito, resto = [], [], path.split("/")
+    for _ in range(100):
+        if not resto:
+            break
+        parte = resto.pop(0)
+        if parte in ("", "."):
+            continue
+        if parte == "..":
+            if not feito:
+                die(f"{path}: o link aponta para fora do repositório {repo}.")
+            feito.pop()
+            continue
+        atual = "/".join(feito + [parte])
+        if git(repo, "ls-tree", ref, "--", atual).startswith("120000 "):
+            destino = git(repo, "cat-file", "blob", f"{ref}:{atual}", check=True)
+            if destino.startswith("/"):
+                die(f"{path}: o link {atual} é absoluto; use um link relativo para o loop conseguir protegê-lo.")
+            achados.append(atual)
+            resto = destino.split("/") + resto
+        else:
+            feito.append(parte)
+    else:
+        die(f"{path}: links simbólicos em círculo.")
+    return achados + ["/".join(feito)]
+
+
+def alterados(repo, base, head, pathspecs):
+    """Arquivos que mudaram entre os commits. Falha do git derruba o gate em vez de passar como 'nada mudou'."""
+    if not pathspecs:
+        return []
+    return git(repo, "diff", "--name-only", "--no-renames", base, head, "--", *pathspecs, check=True).splitlines()
 
 
 # ---------------------------------------------------------------- pastas de task
@@ -167,6 +206,21 @@ def spec(t, folder):
         n = len(re.findall(r"\[PENDENTE\]", s))
         if n:
             bad.append(f"{k}.md tem {n} ponto(s) [PENDENTE]")
+    ui = str(fm.get("ui", "")).lower()
+    if ui not in ("sim", "não", "nao"):
+        bad.append("prd.md sem 'ui: sim' ou 'ui: não' no cabeçalho")
+    ui = ui == "sim"
+    if ui:
+        files["design"] = find(folder, "design.md")
+        if not files["design"]:
+            del files["design"]
+            bad.append("falta design.md (o prd.md diz 'ui: sim')")
+        else:
+            txt["design"] = visible(open(files["design"], encoding="utf-8").read())
+            if front(txt["design"]).get("status", "").lower() not in ("aprovado", "aprovada", "approved"):
+                bad.append("design.md não está com 'status: aprovado'")
+            if "[PENDENTE]" in txt["design"]:
+                bad.append("design.md tem ponto(s) [PENDENTE]")
     cas, humano = {}, []
     for m in re.finditer(r"^\s*-\s*(?:\[[ xX]\]\s*)?(CA-\d+)\b(.*)$", txt["prd"], re.M):
         if m.group(1) in cas:
@@ -178,6 +232,12 @@ def spec(t, folder):
             bad.append(f"{m.group(1)} ainda está com o texto do modelo")
     if not cas:
         bad.append("prd.md sem critérios de aceitação (linhas '- [ ] CA-01 — ...')")
+    if "design" in txt:
+        citados = set(re.findall(r"CA-\d+", txt["design"]))
+        if not citados:
+            bad.append("design.md não liga nenhuma tela a um CA")
+        for r in sorted(citados - set(cas)):
+            bad.append(f"design.md cita {r}, que não existe no prd.md")
     tks, covered = [], set()
     for m in re.finditer(r"^\s*-\s*\[[ xX]\]\s*(TK-\d+)\b(.*)$", txt["microtasks"], re.M):
         refs = re.findall(r"CA-\d+", m.group(2))
@@ -205,7 +265,7 @@ def spec(t, folder):
         bad.append("prd.md sem 'repos: [...]' no cabeçalho")
     sha = hashlib.sha1("".join(open(p, encoding="utf-8").read() for p in files.values()).encode()).hexdigest()[:12]
     data = {"deps": [tid(d) for d in as_list(fm.get("depende_de"))], "repos": repos, "cas": sorted(cas), "humano": humano,
-            "tks": tks, "sha": sha}
+            "tks": tks, "ui": ui, "sha": sha}
     return data, bad
 
 
@@ -462,14 +522,14 @@ def cmd_open(a):
             t = re.sub(r"base_branch: \S+", f'base_branch: "{bases}"', t)
             t = re.sub(r'work_branch: ""[^\n]*', f'work_branch: "{x["branch"]}"', t)
             t = t.replace("status: CREATED", f'track: loop\nspec_dir: "{x["dir"]}"\nstatus: IMPLEMENTATION_IN_PROGRESS')
-            for k, v in (("prd", "done"), ("techspec", "done"), ("design", "skipped"), ("implementation", "in_progress")):
+            for k, v in (("prd", "done"), ("techspec", "done"), ("design", "done" if x.get("ui") else "skipped"), ("implementation", "in_progress")):
                 t = t.replace(f"  {k}: pending", f"  {k}: {v}", 1)
             log = "\n".join(f'  - {{stage: {k}, by: humano, at: "{st["aberto"]}", note: "{v}"}}' for k, v in (
-                ("prd", "aprovado em prd.md e techspec.md"),
+                ("prd", "aprovado em prd.md" + (", design.md" if x.get("ui") else "") + " e techspec.md"),
                 ("qa", f"confirmação dispensada pelo humano para o {st['id']}: vale o APPROVED do Vigia"),
                 ("release", f"push e PR autorizados pelo humano para o {st['id']}; merge não")))
             t = re.sub(r"approvals_log: \[\][^\n]*", lambda m: "approvals_log:\n" + log, t)
-            pedido = (f"Especificação aprovada em `{x['dir']}/` (prd.md, techspec.md, microtasks.md). Só leitura." if x["dir"]
+            pedido = (f"Especificação aprovada em `{x['dir']}/` (prd.md, {'design.md, ' if x.get('ui') else ''}techspec.md, microtasks.md). Só leitura." if x["dir"]
                       else f"Ajuste de integração pedido pelo juiz do lote:\n\n{x['motivo']}")
             t = t.replace("<texto literal do pedido>", pedido + "\n\nModo loop: as instruções de `software-factory/loop/instrucoes/` "
                           "valem sobre o fluxo normal do papel.")
@@ -513,8 +573,14 @@ def cmd_gate(a):
         rel = os.path.relpath(TASKS, git(repo, "rev-parse", "--show-toplevel") or repo)
         if not rel.startswith("..") and git(repo, "diff", "--name-only", base, h, "--", rel):
             bad.append(f"{r}: a branch altera {rel} (a especificação é só leitura no loop)")
-        if git(repo, "diff", "--name-only", base, h, "--", SKILL_PROJ):
-            bad.append(f"{r}: a branch altera {SKILL_PROJ} (as regras de verificação não mudam durante o lote)")
+        regras = [f":(literal){p}" for p in caminho_real(repo, base, SKILL_PROJ)] + [f":(glob){p}" for p in PROTEGIDOS]
+        mexeu = alterados(repo, base, h, regras)
+        if mexeu:
+            bad.append(f"{r}: a branch altera regras do loop, que não mudam durante o lote: {', '.join(mexeu[:5])}"
+                       + (f" e mais {len(mexeu) - 5}" if len(mexeu) > 5 else ""))
+            continue        # não roda uma verificação que a própria branch pode ter afrouxado
+        for f in alterados(repo, base, h, [f":(glob){p}" for p in VIGIADOS]):
+            print(f"    ATENÇÃO {r}: {f} mudou; confira se a mudança não afrouxa a verificação")
         tree = None
         cur = None
         for ln in git(repo, "worktree", "list", "--porcelain").splitlines():

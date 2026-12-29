@@ -3,6 +3,7 @@ status: rascunho          # rascunho | aprovado (só o humano aprova)
 aprovado_por:
 aprovado_em:
 depende_de: []            # ex.: [001, 002]
+ui:                       # sim | não (sim: a Prisma escreve o design.md)
 repos: []                 # nomes das pastas em REPOS do factory.conf, ex.: [api, app]
 ---
 # TASK-XXX — <título curto>: PRD
