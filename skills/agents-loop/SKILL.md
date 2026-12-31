@@ -52,6 +52,7 @@ Se faltar informação de tecnologia, ela pertence à skill do projeto. Não a e
 | `setup` | 2 |
 | `estrutura` | `loop.py estrutura`, repasse a saída e pare |
 | `plan "<nome>"` ou `plan <número>` | 3 |
+| `seguir`, ou o humano pede para seguir o loop | 3.1 |
 | `001 002 ...` (espaço ou vírgula) | 4 |
 | `merged <número> [...]` | 9 |
 | chegou por um /goal, ou a conversa foi compactada | `loop.py status` e `loop.py next` dizem onde você está; continue na 5. Nunca reabra o lote. O /goal é curto: valem todas as regras daqui, inclusive as da seção "Nunca", e task bloqueada com motivo conta como resolvida |
@@ -81,12 +82,13 @@ Precisa de uma fábrica montada (`/factory-setup`) e do humano presente.
 ```
 prd.md
 design.md                    só com `ui: sim` no prd.md
+screens/                     prints das telas montadas; nasce com o primeiro print, ainda em rascunho
 techspec.md
 tasks.md                     checklist com o progresso, uma linha por microtask
 microtasks/                  só nasce depois que o humano aprova a separação, já com os arquivos
   TK-01-<slug>.md            o que fazer, completo: dispensa abrir a techspec
 ```
-O que ainda não chegou fica como modelo, com `status: rascunho`; nunca ausente. A exceção é `microtasks/`: antes da aprovação ela não existe, nem vazia. Nada além disso entra na pasta. Quem cria a estrutura é o script, não o agente.
+O que ainda não chegou fica como modelo, com `status: rascunho`; nunca ausente. As exceções são `microtasks/`, que antes da aprovação não existe, nem vazia, e `screens/`, que nasce com os prints. Nada além disso entra na pasta. Quem cria a estrutura é o script, não o agente.
 
 **Ao fim de cada passo abaixo**, rode `loop.py estrutura <número> --corrigir`: ele cria o que falta, sem tocar no que existe, e acusa arquivo fora do padrão, aprovação fora de ordem e microtask faltando. Só diga ao humano que um passo terminou com `ESTRUTURA: OK`; copie a linha da etapa na resposta. Pasta antiga ou trazida pelo humano: rode antes de continuar.
 
@@ -94,10 +96,18 @@ Nada é implementado e nenhum fichário `TASK-NNN` é criado. Se o humano já tr
 1. **Pasta.** Nome novo: `loop.py new "<nome>"`, que cria a estrutura inteira. Número: continue de onde a pasta parou. Se o pedido junta entregas que fazem sentido sozinhas, proponha dividir. A segunda metade de uma task dividida fica ao lado da primeira: `loop.py new "<nome>" --parte 003` cria a `003-2`.
 2. **PRD.** Despache a Lumen com `${CLAUDE_SKILL_DIR}/instrucoes/planejamento.md`. Repasse as perguntas dela em bloco e devolva as respostas.
 3. **Aprovação do PRD.** Resumo curto e pare. Com o "aprovado" explícito, preencha `status`, `aprovado_por` e `aprovado_em`.
-4. **DESIGN, só com `ui: sim`.** Despache a Prisma com o mesmo arquivo e o modelo `${CLAUDE_SKILL_DIR}/templates/design.md`. Mostre as telas, pare e, com o "aprovado", preencha o `status`. Se o desenho mostrar que o PRD precisa mudar, volte ao passo 2.
+4. **DESIGN, só com `ui: sim`.** Despache a Prisma com o mesmo arquivo e o modelo `${CLAUDE_SKILL_DIR}/templates/design.md`. Antes, crie a worktree e a branch `feat/TASK-NNN-telas` a partir da base: ela monta as telas de verdade, com os componentes do projeto, e bate os prints em `screens/`, na pasta da task. Confira os prints, mostre-os ao humano com o caminho de cada um e pare. Nada disso é commitado antes do "aprovado": assim o git guarda só a versão aprovada. Com ele, preencha o `status` e guarde a branch, da qual a Forja continua. Se o desenho mostrar que o PRD precisa mudar, volte ao passo 2.
 5. **TECHSPEC e separação.** Despache o Girder com o mesmo arquivo. Ele escreve o `techspec.md` e **propõe** a separação em microtasks na resposta, sem mexer no `tasks.md` nem criar microtasks. Mostre as decisões e a separação (TK, título, CAs, o que entrega), pergunte se a separação está boa e pare. Aprovar a techspec não aprova a separação: confirme as duas. Pediu mudança: volta ao Girder como nova proposta.
 6. **Escrever as microtasks.** Com as duas aprovadas, preencha o `status` da techspec e mande o Girder preencher o `tasks.md` e criar a pasta `microtasks/` com os arquivos dela, pelo modelo `templates/microtask.md` desta skill, com quem aprovou e a data no cabeçalho do `tasks.md`. Leia os arquivos: algum exige abrir a techspec? Devolva. Se a separação precisar mudar ao escrever, ele para e pergunta de novo.
 7. `loop.py check <número>`, que inclui a conferência da estrutura. Com `RESULTADO: OK`, peça ao humano para commitar a pasta na branch base.
+
+## 3.1 `seguir`: a próxima da lista
+O `README.md` de `docs/tasks` tem a lista de tasks, em ordem de execução: `- [ ] **004** Nome: escopo`. A ordem é do humano; `[x]` quer dizer mergeada na branch base.
+1. `loop.py fila`. `LOTE ABERTO`: vá para a 5.
+2. `PRÓXIMO LOTE`: mostre as tasks e siga a seção 4 com elas, sem pedir os números. Ela para no `/goal`, que só o humano envia.
+3. `NADA PRONTO`: diga o que falta e siga a seção 3 com a task indicada, da etapa em que ela parou. Falta uma decisão do humano? Pergunte.
+
+O `[x]` é marcado pela Forja na branch da task, e por isso só chega à branch base com o merge. Task nova entra na lista ao ser criada, na posição que o humano aprovar.
 
 ## 4. Abrir o lote (com o humano presente)
 1. `maestri list`: confirme Forja, Vigia e Farol. Sem `loop.conf`, indique `setup`.
@@ -162,5 +172,5 @@ Merge de baixo para cima, com **merge commit** (squash reescreve os commits e ge
 3. `software-factory/scripts/cleanup-task.sh TASK-NNN TASK-NNN --dry-run`, revise e rode sem `--dry-run`. O segundo `TASK-NNN` ocupa o lugar do ID do ClickUp, que aqui não existe.
 
 ## Nunca
-- Merge, push na branch base, `close --forcar`, alterar `docs/tasks` (fora o `[x]` do `tasks.md`, que é da Forja) ou a skill do projeto durante o lote, criar microtasks antes de o humano aprovar a separação, pular o `gate`, a revisão ou o QA.
+- Merge, push na branch base, `close --forcar`, alterar `docs/tasks` (fora o `[x]` do `tasks.md` e o da linha da task no `README.md`, que são da Forja) ou a skill do projeto durante o lote, criar microtasks antes de o humano aprovar a separação, pular o `gate`, a revisão ou o QA.
 - Dizer que o lote terminou sem a saída do `loop.py close`.

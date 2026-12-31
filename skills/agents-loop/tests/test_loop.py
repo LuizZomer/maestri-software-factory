@@ -547,6 +547,90 @@ class Estrutura(Base):
         self.assertIn("'solta'", out)
 
 
+class Fila(Base):
+    README = "docs/tasks/README.md"
+
+    def lista(self, *linhas):
+        self.write(self.README, "# Tasks\n" + "\n".join(linhas))
+
+    def outra(self, n, nome, deps="", pronta=True):
+        d = f"docs/tasks/{n} - {nome}/"
+        self.write(d + "prd.md", f"---\n{APROVADO}\nui: não\ndepende_de: [{deps}]\n---\n- [ ] CA-01 — faz algo\n")
+        self.write(d + "techspec.md", f"---\nstatus: {'aprovado' if pronta else 'rascunho'}\n---\n")
+        self.write(d + "tasks.md", f"---\n{APROVADO if pronta else 'status: rascunho'}\n---\n" + ("- [ ] TK-01 (CA-01) algo\n" if pronta else ""))
+        if pronta:
+            self.write(d + "microtasks/TK-01-algo.md", MICRO)
+
+    def fila(self):
+        rc, out = self.loop("fila")
+        self.assertEqual(rc, 0, out)
+        return out
+
+    def test_segue_a_ordem_da_lista_e_pula_as_feitas(self):
+        self.outra("002", "Dois")
+        self.outra("003", "Tres", "001")
+        self.lista("- [x] **001** Um", "- [ ] **003** Tres", "- [ ] **002** Dois")
+        out = self.fila()
+        self.assertIn("Feitas: 1 de 3", out)
+        self.assertIn("PRÓXIMO LOTE: 003 002", out)
+
+    def test_dependencia_entra_no_mesmo_lote_e_a_que_falta_especificar_fica(self):
+        self.outra("002", "Dois", "001")
+        self.outra("003", "Tres", pronta=False)
+        self.outra("004", "Quatro", "003")
+        self.lista(*(f"- [ ] **{n}** x" for n in ("001", "002", "003", "004")))
+        out = self.fila()
+        self.assertIn("PRÓXIMO LOTE: 001 002\n", out)
+        self.assertIn("TASK-003 (Tres: etapa 3 techspec)", out)
+        self.assertIn("espera TASK-003", out)
+
+    def test_nada_pronto_diz_o_que_especificar(self):
+        self.outra("003", "Tres", pronta=False)
+        self.lista("- [x] **001** Um", "- [ ] **003** Tres")
+        self.assertIn("NADA PRONTO: especifique a 003 primeiro", self.fila())
+
+    def test_numero_com_parte_nao_se_confunde(self):
+        self.outra("001-2", "Um b")
+        self.lista("- [x] **001** Um", "- [ ] **001-2** Um b")
+        self.assertIn("PRÓXIMO LOTE: 001-2", self.fila())
+
+    def test_sem_lista(self):
+        self.assertEqual(self.loop("fila")[0], 1)
+
+    def test_feita_no_readme_vale_como_dependencia(self):
+        self.outra("002", "Dois", "001")
+        self.lista("- [x] **001** Um", "- [ ] **002** Dois")
+        self.sh("git add -A; git commit -qm lista; git push -q")
+        for c in (("base",), ("init", "002")):
+            rc, out = self.loop(*c)
+            self.assertEqual(rc, 0, out)
+
+    def gate(self, comando):
+        self.lista("- [ ] **001** Um", "- [ ] **001-2** Outra", "- [ ] **002** Dois")
+        self.sh("git add -A; git commit -qm lista; git push -q")
+        for c in (("base",), ("init", "001"), ("next",)):
+            rc, out = self.loop(*c)
+            self.assertEqual(rc, 0, out)
+        wt = self.tmp + "/wt"
+        self.sh(f"git worktree add -q {wt} -b feat/TASK-001-um origin/main")
+        self.sh(f"echo bom2 >> app/codigo; {comando}; {FEITA}; git add -A; git commit -qm 'TK-01: x'", wt)
+        return self.loop("gate", "001")
+
+    def test_gate_exige_a_marca_da_propria_task(self):
+        rc, out = self.gate("true")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("sem [x] na linha da task", out)
+
+    def test_gate_aceita_so_a_propria_linha(self):
+        rc, out = self.gate(f"sed -i 's/\\[ \\] \\*\\*001\\*/[x] **001*/' {self.README}")
+        self.assertEqual(rc, 0, out)
+
+    def test_gate_recusa_marcar_outra_task(self):
+        rc, out = self.gate(f"sed -i 's/\\[ \\]/[x]/' {self.README}")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("a branch altera docs/tasks", out)
+
+
 class ComUi(Base):
     ui = "sim"
 
@@ -558,6 +642,28 @@ class ComUi(Base):
 
     def test_design_obrigatorio(self):
         self.falha(None, "falta design.md")
+
+    def test_design_aprovado_traz_os_prints_das_telas(self):
+        ok = "---\nstatus: aprovado\ntelas: feat/TASK-001-telas\n---\nCA-01"
+        self.falha(ok.replace("feat/TASK-001-telas", ""), "sem `telas`")
+        self.falha(ok, "sem os prints em screens/")
+        self.write("docs/tasks/001 - Um/screens/Tela 1.png", "x")
+        self.falha(ok, "o nome precisa ser NN-<slug>.png")
+        self.sh("cd 'docs/tasks/001 - Um/screens'; mv 'Tela 1.png' 01-sign-in.png")
+        rc, out = self.loop("check", "001")
+        self.assertEqual(rc, 0, out)
+
+    def test_prints_existem_antes_da_aprovacao_do_design(self):
+        self.spec(design="---\nstatus: rascunho\ntelas:\n---\nCA-01")
+        self.write("docs/tasks/001 - Um/screens/01-sign-in.png", "x")
+        _, out = self.loop("check", "001")
+        self.assertIn("design.md não está com 'status: aprovado'", out)
+        self.assertNotIn("screens", out)
+
+    def test_design_antigo_nao_precisa_de_prints(self):
+        self.spec(design="---\nstatus: aprovado\n---\nCA-01")
+        rc, out = self.loop("check", "001")
+        self.assertEqual(rc, 0, out)
 
     def test_design_precisa_de_aprovacao(self):
         self.falha("---\nstatus: rascunho\n---\nCA-01", "design.md não está com 'status: aprovado'")

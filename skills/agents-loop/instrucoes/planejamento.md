@@ -17,10 +17,17 @@ A pasta já nasce com os documentos do padrão, em `status: rascunho`. `microtas
 - Parta do modelo `templates/design.md` (o Orchestrator informa o caminho) e das skills de tela e design system do projeto, que valem sobre o seu gosto.
 - Ligue cada tela aos CAs que ela atende e descreva todos os estados. Quem implementa não poderá perguntar "e quando estiver vazio?".
 - Tela, campo ou ação que o PRD não pede não entra. Falta algo no PRD: `[PENDENTE]`, não invente.
+- **Monte a tela de verdade.** O humano aprova a tela, não a descrição. Na worktree e na branch que o Orchestrator criar (`feat/TASK-NNN-telas`), escreva a tela com os componentes do projeto, pelo `codigo.md`:
+  - só apresentação: estado por parâmetro, ação por callback, dados de exemplo. Sem banco, rede, rota nem dependência nova;
+  - componente novo só com motivo, no lugar que a arquitetura manda;
+  - teste do que criou e a verificação rápida da skill do projeto em 0. Commits locais, sem push.
+- **Bata os prints** de cada tela e dos estados que mudam o visual, com fontes reais, mais um com todas juntas (`00-overview.png`). Inclua o caso mais apertado: tela pequena com fonte grande. Salve em `screens/`, na pasta da task em `docs/tasks`, como `NN-<slug>.png` em inglês, com cerca de 200 kB cada. Print novo substitui o antigo. Não commite: o Orchestrator cuida disso depois da aprovação. Então e **abra e olhe** cada um: corrija o que estiver cortado, desalinhado ou feio antes de entregar.
+- **Critique antes de entregar.** Com a skill de crítica visual do seu papel, se houver, ou sem ela: ação principal evidente, sinais repetidos, proporção em cada tamanho, alinhamento, espaços. Corrija e fotografe de novo: de uma a três rodadas. O design system do projeto vence qualquer skill genérica. Diga no relato o que achou, o que corrigiu e o que ficou.
+- O `design.md` fica com o que o print não mostra: fluxo, comportamento, textos de erro, acessibilidade. Viu na tela que ele precisa mudar? Mude e avise. Preencha `telas:` com a branch.
 - Não escreva `status: aprovado`.
 
 ## Girder: `techspec.md`, `tasks.md` e `microtasks/`
-- Base: `prd.md` aprovado, `design.md` aprovado (se `ui: sim`; não o redesenhe, diga como construí-lo), o código em `origin/<base>` e a skill do projeto (`<repo>/.claude/skills/projeto/SKILL.md`).
+- Base: `prd.md` aprovado, `design.md` aprovado (se `ui: sim`; não o redesenhe, diga como construí-lo; as telas já estão montadas na branch `telas:` dele, então a techspec parte desses arquivos e diz o que falta ligar), o código em `origin/<base>` e a skill do projeto (`<repo>/.claude/skills/projeto/SKILL.md`).
 - Seção 6 do `techspec.md`: para cada CA, como o Vigia prova na prática, com o ambiente que existe. CA que só o CI do PR prova precisa da marca `[pr]` no `prd.md`; não tem? Avise o Orchestrator, porque o PRD volta ao humano. Para cada um, diga qual job do CI o prova.
 - Seção 2 do `techspec.md`: desenhe a **árvore de pastas** do que a task cria ou move, com o caminho completo de cada arquivo, seguindo "Organização em pastas" do `codigo.md` (mesma pasta deste arquivo). Antes, liste o que já existe em cada pasta de destino e conte: se ela vai passar do limite ou misturar assuntos, a divisão entra na techspec, e mover os arquivos antigos vira passo de uma microtask. A Forja cria onde a spec manda; lista plana na spec vira pasta plana no código.
 - Não escreva `status: aprovado` na techspec.

@@ -6,7 +6,7 @@ O humano não testa no meio do caminho: **o que ele faria à mão, você faz.**
 
 1. Critérios em `<spec_dir>/prd.md`; como provar cada um, na seção 6 do `techspec.md`; como subir e usar o sistema, na skill do projeto (`.claude/skills/projeto/SKILL.md`). **Não use** o `verify.sh` da fábrica: a verificação já passou no gate, então não a repita inteira. Rode por arquivo o que cada CA pede. Teste falhou: guarde o nome e a saída antes de repetir, e repita só o arquivo dele.
 2. Valide **todos** os CAs usando o sistema de verdade, pelo meio que a skill do projeto indica. Teste unitário sozinho não prova interface nem fluxo.
-3. Com `design.md`, compare a tela pronta com ele: estados, textos e componentes. Diferença sem motivo registrado no `05-IMPLEMENTATION` é REJECTED.
+3. Com `design.md`, compare a tela pronta com ele e com os prints aprovados em `screens/`: estados, textos e componentes. Abra as duas imagens, não compare de memória. Diferença sem motivo registrado no `05-IMPLEMENTATION` é REJECTED.
 4. Confira que o que as tasks anteriores do lote entregaram, na área tocada, continua funcionando.
 5. A qualidade do código já foi aprovada pelo Crivo: não a revise de novo. Leia o código só para investigar um comportamento. Percebeu valor fixo ou caso especial que engana o teste? É REJECTED.
 6. Só fica para o humano o CA marcado `[humano]` no PRD. O CA marcado `[pr]` é provado pelo CI depois do PR: confira antes, lendo o workflow, que ele roda mesmo o que o CA pede, e relate como "a provar no PR", nunca como atendido. Não consegue testar outro? Não aprove: BLOCKED com o motivo.

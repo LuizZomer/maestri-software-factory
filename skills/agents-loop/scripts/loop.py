@@ -7,6 +7,7 @@ Rode de dentro do workspace (acha software-factory/factory.conf subindo as pasta
   loop.py estrutura [001 ...] [--corrigir]    mostra a etapa de cada task e acusa o que foge do padrão;
                                               --corrigir cria o que falta, sem tocar no que existe
   loop.py check [001 002 ...]                 confere se as tasks estão prontas para o loop
+  loop.py fila                                lê a lista do README de TASKS_DIR e diz o próximo lote
   loop.py base                                roda a verificação de cada projeto na branch base, antes do lote
   loop.py init 001 002 ... [--ok 000]         abre o lote (--ok: dependência de fora do lote já mergeada)
   loop.py cancelar                            desfaz a abertura do lote, só se nenhuma task começou
@@ -422,6 +423,26 @@ def merged_before():
 
 # ---------------------------------------------------------------- comandos
 
+ITEM = r"^(\s*-\s*\[)([ xX])(\]\s*\**%s\b(?!-\d))"
+
+
+def fila_do_readme(texto=None):
+    """[(TASK-NNN, feita)] na ordem da lista de tasks do README de TASKS_DIR."""
+    if texto is None:
+        p = os.path.join(TASKS, "README.md")
+        texto = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+    return [(tid(m.group(3)), m.group(1) != " ")
+            for m in re.finditer(r"^\s*-\s*\[([ xX])\]\s*(\**)(\d{3}(?:-\d+)?)\b", visible(texto), re.M)]
+
+
+def feitas_no_readme():
+    return {t for t, feita in fila_do_readme() if feita}
+
+
+def marcar_no_readme(texto, t):
+    return re.sub(ITEM % re.escape(t.replace("TASK-", "")), r"\1x\3", texto, count=1, flags=re.M)
+
+
 def modelo(t, nome, arquivo):
     """Texto do modelo de `arquivo`, já com o número e o nome da task."""
     pasta = os.path.join(SKILL, "templates")
@@ -456,6 +477,22 @@ def completar(t, nome, folder):
     return criados
 
 
+def conferir_telas(folder, aprovado):
+    """Os prints das telas ficam em screens/. Design antigo, sem o campo `telas`, não precisa deles."""
+    sc, p = os.path.join(folder, "screens"), find(folder, "design.md")
+    prints = sorted(os.listdir(sc)) if os.path.isdir(sc) else []
+    bad = [f"screens/{n}: o nome precisa ser NN-<slug>.png" for n in prints
+           if p and not re.fullmatch(r"\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.png", n)]
+    if not aprovado:
+        return bad
+    fm = front(visible(open(p, encoding="utf-8").read()))
+    if "telas" in fm and not fm["telas"]:
+        bad.append("design.md aprovado sem `telas` (a branch com as telas montadas)")
+    if "telas" in fm and not prints:
+        bad.append("design.md aprovado sem os prints em screens/")
+    return bad
+
+
 def padrao(folder):
     """Confere a pasta contra o padrão, em qualquer fase. Devolve (etapa, problemas)."""
     bad, nomes, st = [], obrigatorios(folder), {}
@@ -471,8 +508,9 @@ def padrao(folder):
         if arq in ("prd.md", "tasks.md") and st[arq] == "aprovado" and not (fm.get("aprovado_por") and fm.get("aprovado_em")):
             bad.append(f"{arq} aprovado sem aprovado_por ou aprovado_em")
     mt = os.path.join(folder, "microtasks")
+    bad += conferir_telas(folder, st.get("design.md") == "aprovado")
     for n in sorted(os.listdir(folder)):
-        if n not in nomes + ["microtasks"]:
+        if n not in nomes + ["microtasks"] + (["screens"] if "design.md" in nomes else []):
             extra = " (o prd.md não diz 'ui: sim')" if n == "design.md" else ""
             bad.append(f"{n} não faz parte do padrão{extra}")
     tks = sorted(os.listdir(mt)) if os.path.isdir(mt) else []
@@ -575,6 +613,56 @@ def cmd_check(a, ids=None):
     return ok, out
 
 
+def etapa_que_falta(folder, bad):
+    """O que impede a task de entrar no lote, em uma linha."""
+    etapa = padrao(folder)[0]
+    return bad[0] if etapa == "pronta" else f"etapa {etapa}"
+
+
+def cmd_fila(a):
+    """Lê a lista do README, na ordem, e separa o que já pode entrar no próximo lote."""
+    st = load(False)
+    if st:
+        print(f"LOTE ABERTO: {st['id']}. Siga com `loop.py next`.")
+        return
+    itens, fs = fila_do_readme(), folders()
+    if not itens:
+        die(f"{os.path.join(TASKS, 'README.md')} não tem a lista de tasks ('- [ ] **004** Nome').")
+    prontas, faltam = [], []
+    feitas = feitas_no_readme() | merged_before()
+    entregues = {x["id"] for p in lotes() for x in json.load(open(p, encoding="utf-8"))["tasks"] if x["status"] == ENT} - feitas
+    for t, _ in itens:
+        if t in feitas:
+            continue
+        if t in entregues:
+            faltam.append((t, "entregue, à espera do merge"))
+            continue
+        if t not in fs:
+            faltam.append((t, "não tem pasta"))
+            continue
+        folder, nome = fs[t]
+        data, bad = spec(t, folder)
+        bad = bad + [b for b in padrao(folder)[1] if b not in bad]
+        presa = [d for d in data.get("deps", []) if d not in feitas and d not in prontas]
+        if bad:
+            faltam.append((t, f"{nome}: {etapa_que_falta(folder, bad)}"))
+        elif presa:
+            faltam.append((t, f"{nome}: especificada, espera {', '.join(presa)}"))
+        elif len(prontas) < LOTE_MAX:
+            prontas.append(t)
+        else:
+            faltam.append((t, f"{nome}: pronta, fica para o próximo lote"))
+    print(f"Feitas: {sum(1 for t, _ in itens if t in feitas)} de {len(itens)}")
+    for t, why in faltam[:5]:
+        print(f"  depois  {t} ({why})")
+    if len(faltam) > 5:
+        print(f"  e mais {len(faltam) - 5}")
+    if prontas:
+        print("PRÓXIMO LOTE: " + " ".join(t.replace("TASK-", "") for t in prontas))
+    else:
+        print("NADA PRONTO" + (f": especifique a {faltam[0][0].replace('TASK-', '')} primeiro" if faltam else ": a lista acabou"))
+
+
 def verificar(name, tree, base, task):
     """Roda o verificar.sh da skill do projeto na worktree. Devolve (ok, problema)."""
     script = os.path.join(tree, SKILL_PROJ, "scripts", "verificar.sh")
@@ -634,7 +722,7 @@ def cmd_init(a):
     ok, data = cmd_check(a, ids)
     if not ok:
         die("Lote não aberto: corrija as specs.")
-    fora = merged_before() | {tid(i) for i in a.ok}
+    fora = merged_before() | feitas_no_readme() | {tid(i) for i in a.ok}
     for t in ids:
         for d in data[t]["deps"]:
             if d not in ids and d not in fora:
@@ -796,8 +884,14 @@ def cmd_gate(a):
             lista = os.path.join(rel, os.path.basename(x["dir"]), "tasks.md") if x["dir"] else ""
             depois = git(repo, "show", f"{h}:{lista}") if lista else ""
             so_progresso = bool(depois) and sem_progresso(depois) == sem_progresso(git(repo, "show", f"{base}:{lista}"))
-            if [f for f in alterados(repo, base, h, [f":(literal){rel}"]) if not (f == lista and so_progresso)]:
-                bad.append(f"{r}: a branch altera {rel} (no loop, só o [x] do tasks.md da própria task pode mudar)")
+            mapa = os.path.join(rel, "README.md")
+            antes, agora = git(repo, "show", f"{base}:{mapa}"), git(repo, "show", f"{h}:{mapa}")
+            marcado = marcar_no_readme(antes, x["id"])
+            if [f for f in alterados(repo, base, h, [f":(literal){rel}"])
+                    if not (f == lista and so_progresso) and not (f == mapa and x["dir"] and agora == marcado)]:
+                bad.append(f"{r}: a branch altera {rel} (no loop, só o [x] do tasks.md da própria task e o da linha dela no README.md podem mudar)")
+            elif x["dir"] and agora != marcado:
+                bad.append(f"{r}: sem [x] na linha da task em {mapa}")
             faltam = [tk for tk in x["tks"] if lista and not re.search(rf"^\s*-\s*\[[xX]\]\s*{tk}\b", depois, re.M)]
             if faltam:
                 bad.append(f"{r}: sem [x] no tasks.md: {', '.join(faltam)}")
@@ -1130,6 +1224,7 @@ def main():
     p = s.add_parser("check"); p.add_argument("ids", nargs="*")
     p = s.add_parser("init"); p.add_argument("ids", nargs="+"); p.add_argument("--ok", action="append", default=[])
     p = s.add_parser("estrutura"); p.add_argument("ids", nargs="*"); p.add_argument("--corrigir", action="store_true")
+    s.add_parser("fila")
     s.add_parser("base")
     s.add_parser("next")
     s.add_parser("cancelar")
