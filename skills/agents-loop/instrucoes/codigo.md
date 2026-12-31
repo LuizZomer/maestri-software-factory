@@ -30,7 +30,7 @@ As rules do projeto dizem quais são as camadas e áreas. Dentro delas, vale ist
 - **Na raiz da pasta fica só o que serve a todos os assuntos dela** ou o ponto de entrada.
 - **Mesmo assunto, mesmo nome** em todas as camadas e nos testes.
 - **Nomes de pastas e arquivos em inglês**, no vocabulário do domínio. Nada de `misc`, `common`, `helpers` ou `others`.
-- **Sem exagero**: subpasta nasce com 2 arquivos ou mais, e pasta pequena de um assunto só fica plana.
+- **Sem exagero**: subpasta nasce com 2 arquivos ou mais (salvo a de teste que espelha uma pasta do código), e pasta pequena de um assunto só fica plana.
 - **Arquivo novo em pasta que já está cheia ou misturada**: divida o que a task toca. O resto vai para o relato.
 - Exceções: pastas que a ferramenta exige planas, como migrations e arquivos gerados.
 - Imagem gerada por teste fica junto dos testes, nunca na pasta do código de produção.
