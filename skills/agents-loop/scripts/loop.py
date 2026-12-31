@@ -2,23 +2,33 @@
 """Controle do lote do /agents-loop: fila, dependências, verificação e estado. Não chama agentes: só decide e confere.
 
 Rode de dentro do workspace (acha software-factory/factory.conf subindo as pastas):
-  loop.py new "Nome da task"                  cria <TASKS_DIR>/NNN - Nome da task/ com os modelos
+  loop.py new "Nome da task"                  cria <TASKS_DIR>/NNN - Nome da task/ com a estrutura padrão
+                                              --parte 003: cria a continuação da 003, como 003-2
+  loop.py estrutura [001 ...] [--corrigir]    mostra a etapa de cada task e acusa o que foge do padrão;
+                                              --corrigir cria o que falta, sem tocar no que existe
   loop.py check [001 002 ...]                 confere se as tasks estão prontas para o loop
   loop.py base                                roda a verificação de cada projeto na branch base, antes do lote
   loop.py init 001 002 ... [--ok 000]         abre o lote (--ok: dependência de fora do lote já mergeada)
+  loop.py cancelar                            desfaz a abertura do lote, só se nenhuma task começou
   loop.py next                                devolve a próxima task (ou a que está em andamento)
   loop.py open TASK-001                       cria o fichário da task no Maestri e conecta os agentes
   loop.py gate TASK-001                       confere a task inteira, depois de todas as microtasks
-  loop.py qa TASK-001 aprovado --ca 7/7 [--humano CA-05]
+  loop.py review TASK-001 aprovado            revisão de código, antes do QA
+  loop.py review TASK-001 reprovado "motivo"  conta a rodada de revisão
+  loop.py ajuste TASK-001 crivo|vigia "<o que mudou>"   correção pequena de quem revisa ou testa; mantém a revisão válida
+  loop.py qa TASK-001 aprovado --ca 5/7 [--humano CA-05] [--pr CA-07]
   loop.py reject TASK-001 "motivo"            QA reprovou a task: conta o ciclo
   loop.py block TASK-001 "motivo"             bloqueia a task e as que dependem dela
   loop.py deliver TASK-001 --pr repo=URL [--pr outro=URL]
+                                              só aceita PR aberto, no commit validado e com o CI verde
+                 [--sem-ci "<motivo>"]        só com ordem do humano: dispensa CI parado ou ausente, nunca reprovado
+  loop.py ci TASK-001                         o CI dispensado terminou: confere e retira o NÃO PROVADO
   loop.py judge aprovado|reprovado "resumo"   veredito do conjunto
   loop.py status | goal [--turnos N]
   loop.py close [--forcar "motivo"]           encerra o lote
   loop.py merged TASK-001                     confere os PRs no GitHub e marca a task como mergeada
 
-REPOS e BASE_BRANCH vêm do factory.conf; o resto, de software-factory/loop/loop.conf (TASKS_DIR, LOOP_MAX, LOOP_CICLOS, SKILL_PROJETO,
+REPOS e BASE_BRANCH vêm do factory.conf; o resto, de software-factory/loop/loop.conf (TASKS_DIR, LOOP_MAX, LOOP_CICLOS, LOOP_REVISOES, SKILL_PROJETO,
 PROTEGIDOS, VIGIADOS).
 Este script não conhece linguagem nem framework: a verificação é o scripts/verificar.sh da skill de cada projeto.
 Estado em software-factory/loop/LOTE-NN.json. Códigos: 0 OK, 1 falha ou pendência, 2 uso, 3 task bloqueada.
@@ -36,6 +46,7 @@ MAX_JUIZ = 2           # vezes que o juiz pode reprovar e gerar ajuste de integr
 NOTAS = [("00-TASK", "slate"), ("05-IMPLEMENTATION", "orange"), ("06-QA-REPORT", "#C0392B"), ("07-RELEASE", "yellow"),
          ("08-MANUAL-TEST", "#16A085")]
 AGENTES = ["Forja", "Vigia", "Farol"]
+SECOES_TK = ["Objetivo", "O que fazer", "Arquivos", "Testes", "Pronto quando"]      # obrigatórias em cada microtask
 
 
 def die(msg, code=1):
@@ -76,6 +87,11 @@ TASKS = os.path.normpath(os.path.join(ROOT, C.get("TASKS_DIR") or "docs/tasks"))
 SKILL_PROJ = (C.get("SKILL_PROJETO") or ".claude/skills/projeto").strip("/")
 LOTE_MAX = int(C.get("LOOP_MAX") or 4)
 CICLOS = int(C.get("LOOP_CICLOS") or 3)
+REVISOES = int(C.get("LOOP_REVISOES") or 3)      # reprovações da revisão de código antes de bloquear
+AJUSTES = int(C.get("LOOP_AJUSTES") or 3)
+AJUSTE_LINHAS = int(C.get("LOOP_AJUSTE_LINHAS") or 20)
+AJUSTE_ARQUIVOS = 3
+TESTES = (C.get("TESTES") or "**/test/** **/tests/** **/__tests__/** **/*.spec.* **/*-spec.* **/*.test.* **/*_test.*").split()
 # Regras do próprio loop: a branch da task não pode mudá-las. PROTEGIDOS soma a estes; não substitui.
 PROTEGIDOS = ["**/.agents/**", "**/.claude/**", "**/AGENTS.md", "**/CLAUDE.md"] + (C.get("PROTEGIDOS") or "").split()
 VIGIADOS = (C.get("VIGIADOS") or "").split()      # mudança permitida, mas o Vigia precisa conferir
@@ -97,10 +113,15 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:40].strip("-") or "task"
 
 
+def numero(n, parte=None):
+    """TASK-003 ou, na continuação de uma task dividida, TASK-003-2."""
+    return f"TASK-{int(n):03d}" + (f"-{int(parte)}" if parte else "")
+
+
 def tid(x):
-    m = re.fullmatch(r"(?:TASK-)?0*(\d+)", x.strip(), re.I)
+    m = re.fullmatch(r"(?:TASK-)?0*(\d+)(?:-0*(\d+))?", x.strip(), re.I)
     if m:
-        return f"TASK-{int(m.group(1)):03d}"
+        return numero(m.group(1), m.group(2))
     if re.fullmatch(r"INT-\d+-\d+", x.strip(), re.I):
         return x.strip().upper()
     die(f"Identificador inválido: {x}", 2)
@@ -144,17 +165,17 @@ def alterados(repo, base, head, pathspecs):
 # ---------------------------------------------------------------- pastas de task
 
 def folders():
-    """{TASK-NNN: (pasta, nome)} a partir de 'NNN - nome' (aceita 'task-1 - nome')."""
+    """{TASK-NNN: (pasta, nome)} a partir de 'NNN - nome' ou 'NNN-P - nome' (aceita 'task-1 - nome')."""
     out = {}
     if not os.path.isdir(TASKS):
         return out
     for d in sorted(os.listdir(TASKS)):
-        m = re.match(r"^(?:task[-_ ]?)?0*(\d+)\s*[-–—]\s*(.+)$", d, re.I)
+        m = re.match(r"^(?:task[-_ ]?)?0*(\d+)(?:-(\d+))?\s*[-–—]\s*(.+)$", d, re.I)
         if m and os.path.isdir(os.path.join(TASKS, d)):
-            t = f"TASK-{int(m.group(1)):03d}"
+            t = numero(m.group(1), m.group(2))
             if t in out:
                 die(f"Duas pastas com o mesmo número ({t}): '{os.path.basename(out[t][0])}' e '{d}'.")
-            out[t] = (os.path.join(TASKS, d), m.group(2).strip())
+            out[t] = (os.path.join(TASKS, d), m.group(3).strip())
     return out
 
 
@@ -183,15 +204,74 @@ def as_list(v):
     return v if isinstance(v, list) else [x for x in re.split(r"[,\s]+", v or "") if x]
 
 
+def consultar_pr(url):
+    """Estado do PR no GitHub: {state, headRefOid, statusCheckRollup}."""
+    try:
+        r = subprocess.run(["gh", "pr", "view", url, "--json", "state,headRefOid,statusCheckRollup"], capture_output=True, text=True)
+    except FileNotFoundError:
+        die("Comando `gh` não encontrado: não dá para conferir o PR.")
+    if r.returncode:
+        die(f"Não consegui consultar o PR {url}: {r.stderr.strip() or 'sem resposta'}")
+    return json.loads(r.stdout)
+
+
+def resumir_checks(rollup):
+    """{verde|ignorado|pendente|vermelho: [nomes]}. Check repetido no mesmo commit: vale a execução mais recente."""
+    ultimos = {}
+    for c in sorted(rollup or [], key=lambda c: c.get("startedAt") or ""):
+        ultimos[(c.get("workflowName"), c.get("name") or c.get("context"))] = c
+    out = {"verde": [], "ignorado": [], "pendente": [], "vermelho": []}
+    for (_, nome), c in ultimos.items():
+        s = c.get("conclusion") or c.get("state") or "PENDING"
+        tipo = {"SUCCESS": "verde", "NEUTRAL": "ignorado", "SKIPPED": "ignorado", "PENDING": "pendente", "EXPECTED": "pendente"}.get(s, "vermelho")
+        out[tipo].append(nome)
+    return out
+
+
 def visible(text):
     return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
+def sem_progresso(text):
+    """tasks.md com todas as caixas vazias: marcar o progresso não muda a especificação."""
+    return re.sub(r"^(\s*-\s*)\[[xX]\](\s*TK-\d+)", r"\1[ ]\2", text, flags=re.M)
+
+
+def conferir_microtasks(folder, refs):
+    """Uma microtask escrita por TK, completa o bastante para dispensar a techspec. Devolve (arquivos, problemas)."""
+    bad, usados = [], []
+    todos = sorted(glob.glob(os.path.join(glob.escape(folder), "microtasks", "*.md")))
+    for tk, cas in refs.items():
+        achados = [p for p in todos if re.match(rf"{tk}(?!\d)", os.path.basename(p))]
+        if len(achados) != 1:
+            bad.append(f"{tk}: esperava 1 arquivo microtasks/{tk}-<nome>.md e achei {len(achados)}")
+            usados += achados
+            continue
+        p = achados[0]
+        usados.append(p)
+        nome, s = "microtasks/" + os.path.basename(p), visible(open(p, encoding="utf-8").read())
+        if "[PENDENTE]" in s:
+            bad.append(f"{nome} tem ponto(s) [PENDENTE]")
+        for sec in SECOES_TK:
+            m = re.search(rf"^## {sec}[ \t]*\n(.*?)(?=^## |\Z)", s, re.M | re.S)
+            if not m or not re.sub(r"[-\s\[\]|]", "", m.group(1)):
+                bad.append(f"{nome}: seção '{sec}' ausente ou vazia")
+        if re.search(r"(?<!docs/)techspec", s, re.I):
+            bad.append(f"{nome} remete à techspec; escreva o conteúdo na própria microtask")
+        for ca in cas:
+            if not re.search(rf"\b{ca}\b", s):
+                bad.append(f"{nome} não cita {ca}, que o tasks.md atribui a {tk}")
+    for p in todos:
+        if p not in usados:
+            bad.append(f"microtasks/{os.path.basename(p)} não está no tasks.md")
+    return todos, bad
 
 
 def spec(t, folder):
     """Lê a pasta e devolve (dados, problemas)."""
     bad, data = [], {}
     files = {"prd": find(folder, "prd.md", "spec.md"), "techspec": find(folder, "techspec.md"),
-             "microtasks": find(folder, "microtasks.md", "tasks.md")}
+             "tasks": find(folder, "tasks.md")}
     for k, p in files.items():
         if not p:
             bad.append(f"falta {k}.md")
@@ -199,7 +279,7 @@ def spec(t, folder):
         return data, bad
     txt = {k: visible(open(p, encoding="utf-8").read()) for k, p in files.items()}
     fm = front(txt["prd"])
-    for k in ("prd", "techspec"):
+    for k in ("prd", "techspec", "tasks"):
         if front(txt[k]).get("status", "").lower() not in ("aprovado", "aprovada", "approved"):
             bad.append(f"{k}.md não está com 'status: aprovado'")
     for k, s in txt.items():
@@ -221,13 +301,17 @@ def spec(t, folder):
                 bad.append("design.md não está com 'status: aprovado'")
             if "[PENDENTE]" in txt["design"]:
                 bad.append("design.md tem ponto(s) [PENDENTE]")
-    cas, humano = {}, []
+    cas, humano, no_pr = {}, [], []
     for m in re.finditer(r"^\s*-\s*(?:\[[ xX]\]\s*)?(CA-\d+)\b(.*)$", txt["prd"], re.M):
         if m.group(1) in cas:
             bad.append(f"{m.group(1)} repetido no prd.md")
         cas[m.group(1)] = m.group(2)
         if "[humano]" in m.group(2).lower():
             humano.append(m.group(1))
+        if "[pr]" in m.group(2).lower():
+            no_pr.append(m.group(1))
+            if m.group(1) in humano:
+                bad.append(f"{m.group(1)} tem [humano] e [pr]; escolha uma: quem prova é uma pessoa ou o CI")
         if "…" in m.group(2) or not m.group(2).strip(" —-:"):
             bad.append(f"{m.group(1)} ainda está com o texto do modelo")
     if not cas:
@@ -238,12 +322,13 @@ def spec(t, folder):
             bad.append("design.md não liga nenhuma tela a um CA")
         for r in sorted(citados - set(cas)):
             bad.append(f"design.md cita {r}, que não existe no prd.md")
-    tks, covered = [], set()
-    for m in re.finditer(r"^\s*-\s*\[[ xX]\]\s*(TK-\d+)\b(.*)$", txt["microtasks"], re.M):
+    tks, covered, por_tk = [], set(), {}
+    for m in re.finditer(r"^\s*-\s*\[[ xX]\]\s*(TK-\d+)\b(.*)$", txt["tasks"], re.M):
         refs = re.findall(r"CA-\d+", m.group(2))
         if m.group(1) in tks:
-            bad.append(f"{m.group(1)} repetida no microtasks.md")
+            bad.append(f"{m.group(1)} repetida no tasks.md")
         tks.append(m.group(1))
+        por_tk[m.group(1)] = refs
         covered |= set(refs)
         for r in refs:
             if r not in cas:
@@ -251,7 +336,9 @@ def spec(t, folder):
         if "…" in m.group(2):
             bad.append(f"{m.group(1)} ainda está com o texto do modelo")
     if not tks:
-        bad.append("microtasks.md sem itens '- [ ] TK-01 (CA-01) ...'")
+        bad.append("tasks.md sem itens '- [ ] TK-01 (CA-01) ...'")
+    escritas, probs = conferir_microtasks(folder, por_tk)
+    bad += probs
     for ca in cas:
         if ca not in covered:
             bad.append(f"{ca} sem microtask que o atenda")
@@ -263,8 +350,11 @@ def spec(t, folder):
         repos = list(REPOS)
     if not repos:
         bad.append("prd.md sem 'repos: [...]' no cabeçalho")
-    sha = hashlib.sha1("".join(open(p, encoding="utf-8").read() for p in files.values()).encode()).hexdigest()[:12]
-    data = {"deps": [tid(d) for d in as_list(fm.get("depende_de"))], "repos": repos, "cas": sorted(cas), "humano": humano,
+    partes = [open(p, encoding="utf-8").read() for k, p in files.items() if k != "tasks"]
+    partes += [sem_progresso(open(files["tasks"], encoding="utf-8").read())]
+    partes += [os.path.basename(p) + open(p, encoding="utf-8").read() for p in escritas]
+    sha = hashlib.sha1("".join(partes).encode()).hexdigest()[:12]
+    data = {"deps": [tid(d) for d in as_list(fm.get("depende_de"))], "repos": repos, "cas": sorted(cas), "humano": humano, "pr": no_pr,
             "tks": tks, "ui": ui, "sha": sha}
     return data, bad
 
@@ -332,17 +422,123 @@ def merged_before():
 
 # ---------------------------------------------------------------- comandos
 
+def modelo(t, nome, arquivo):
+    """Texto do modelo de `arquivo`, já com o número e o nome da task."""
+    pasta = os.path.join(SKILL, "templates")
+    p = find(os.path.join(pasta, "task"), arquivo) or find(pasta, arquivo)
+    s = open(p, encoding="utf-8").read()
+    return s.replace("TASK-XXX", t).replace("<título curto>", nome)
+
+
+def tem_ui(folder):
+    p = find(folder, "prd.md")
+    return bool(p) and str(front(visible(open(p, encoding="utf-8").read())).get("ui", "")).lower() == "sim"
+
+
+def obrigatorios(folder):
+    """Arquivos que toda pasta tem desde o início, na ordem em que são aprovados."""
+    return ["prd.md"] + (["design.md"] if tem_ui(folder) else []) + ["techspec.md", "tasks.md"]
+
+
+def completar(t, nome, folder):
+    """Cria só o que falta e remove microtasks/ vazia. Nunca altera documento existente."""
+    criados = []
+    for arq in obrigatorios(folder):
+        if not os.path.exists(os.path.join(folder, arq)):
+            with open(os.path.join(folder, arq), "x", encoding="utf-8") as f:
+                f.write(modelo(t, nome, arq))
+            criados.append(arq)
+    # microtasks/ não é criada aqui: ela nasce com os arquivos, depois que o humano aprova a separação
+    mt = os.path.join(folder, "microtasks")
+    if os.path.isdir(mt) and set(os.listdir(mt)) <= {".gitkeep"}:
+        shutil.rmtree(mt)
+        criados.append("(removida a pasta microtasks/ vazia)")
+    return criados
+
+
+def padrao(folder):
+    """Confere a pasta contra o padrão, em qualquer fase. Devolve (etapa, problemas)."""
+    bad, nomes, st = [], obrigatorios(folder), {}
+    for arq in nomes:
+        p = find(folder, arq)
+        if not p:
+            bad.append(f"falta {arq}")
+            continue
+        fm = front(visible(open(p, encoding="utf-8").read()))
+        st[arq] = fm.get("status", "") or "vazio"
+        if st[arq] not in ("rascunho", "aprovado"):
+            bad.append(f"{arq}: status '{st[arq]}' (use rascunho ou aprovado)")
+        if arq in ("prd.md", "tasks.md") and st[arq] == "aprovado" and not (fm.get("aprovado_por") and fm.get("aprovado_em")):
+            bad.append(f"{arq} aprovado sem aprovado_por ou aprovado_em")
+    mt = os.path.join(folder, "microtasks")
+    for n in sorted(os.listdir(folder)):
+        if n not in nomes + ["microtasks"]:
+            extra = " (o prd.md não diz 'ui: sim')" if n == "design.md" else ""
+            bad.append(f"{n} não faz parte do padrão{extra}")
+    tks = sorted(os.listdir(mt)) if os.path.isdir(mt) else []
+    for n in tks:
+        if not re.fullmatch(r"TK-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md", n):
+            bad.append(f"microtasks/{n}: o nome precisa ser TK-NN-<slug>.md")
+    aberto = None
+    for arq in nomes:
+        if st.get(arq) == "aprovado" and aberto:
+            bad.append(f"{arq} aprovado antes de {aberto}")
+        elif st.get(arq) != "aprovado" and not aberto:
+            aberto = arq
+    if st.get("tasks.md") == "aprovado":
+        txt = visible(open(find(folder, "tasks.md"), encoding="utf-8").read())
+        refs = {m.group(1): re.findall(r"CA-\d+", m.group(2))
+                for m in re.finditer(r"^\s*-\s*\[[ xX]\]\s*(TK-\d+)\b(.*)$", txt, re.M)}
+        bad += conferir_microtasks(folder, refs)[1] if refs else ["tasks.md aprovado sem nenhuma microtask"]
+    elif os.path.isdir(mt):
+        bad.append("microtasks/ existe antes de a separação ser aprovada no tasks.md")
+    etapa = {"prd.md": "1 PRD", "design.md": "2 design", "techspec.md": "3 techspec", "tasks.md": "4 separação e microtasks",
+             None: "pronta"}[aberto]
+    return etapa, bad
+
+
+def cmd_estrutura(a):
+    fs, ok = folders(), True
+    ids = [tid(i) for i in a.ids] or list(fs)
+    if not a.ids and os.path.isdir(TASKS):
+        conhecidas = {os.path.basename(d) for d, _ in fs.values()}
+        for n in sorted(os.listdir(TASKS)):
+            if os.path.isdir(os.path.join(TASKS, n)) and n not in conhecidas:
+                print(f"FALHA '{n}': o nome da pasta precisa ser 'NNN - nome' ou 'NNN-P - nome'")
+                ok = False
+    for t in ids:
+        if t not in fs:
+            print(f"FALHA {t}: não achei a pasta em {TASKS}")
+            ok = False
+            continue
+        folder, nome = fs[t]
+        criados = completar(t, nome, folder) if a.corrigir else []
+        etapa, bad = padrao(folder)
+        print(f"{'FALHA' if bad else 'ok   '} {t} ({nome}): etapa {etapa}")
+        if criados:
+            print(f"  criado: {', '.join(criados)}")
+        for b in bad:
+            print(f"  - {b}")
+        ok = ok and not bad
+    print("ESTRUTURA: OK" if ok else "ESTRUTURA: FORA DO PADRÃO")
+    if not ok:
+        sys.exit(1)
+
+
 def cmd_new(a):
     fs = folders()
-    n = max([int(t[5:]) for t in fs] or [0]) + 1
+    if a.parte:
+        mae = tid(a.parte)
+        if mae not in fs or mae.count("-") > 1:
+            die(f"--parte precisa do número de uma task que existe e não é continuação: {a.parte}")
+        t = f"{mae}-{max([int(x.split('-')[2]) for x in fs if x.startswith(mae + '-')] or [1]) + 1}"
+    else:
+        t = numero(max([int(x.split("-")[1]) for x in fs] or [0]) + 1)
     name = re.sub(r'[\\/:*?"<>|]+', " ", a.nome).strip()
-    d = os.path.join(TASKS, f"{n:03d} - {name}")
-    src = os.path.join(SKILL, "templates", "task")
+    d = os.path.join(TASKS, f"{t[5:]} - {name}")
     os.makedirs(d)
-    for f in sorted(os.listdir(src)):
-        s = open(os.path.join(src, f), encoding="utf-8").read()
-        open(os.path.join(d, f), "w", encoding="utf-8").write(s.replace("TASK-XXX", f"TASK-{n:03d}").replace("<título curto>", name))
-    print(f"TASK-{n:03d}: {d}")
+    completar(t, name, d)
+    print(f"{t}: {d}")
 
 
 def cmd_check(a, ids=None):
@@ -357,6 +553,7 @@ def cmd_check(a, ids=None):
             ok = False
             continue
         data, bad = spec(t, fs[t][0])
+        bad += [b for b in padrao(fs[t][0])[1] if b not in bad]
         if bad:
             ok = False
             print(f"FALHA {t} ({fs[t][1]}):")
@@ -476,6 +673,14 @@ def cmd_init(a):
     print(f"{st['id']} aberto. Ordem: " + " -> ".join(order))
 
 
+def cmd_cancelar(a):
+    st = load()
+    if any(x["status"] != PEND or heads(x) for x in st["tasks"]):
+        die("O lote já começou: conduza até o `loop.py close`.")
+    os.remove(os.path.join(LOOP, st["id"] + ".json"))
+    print(f"{st['id']} cancelado antes de começar. Nenhuma task foi alterada.")
+
+
 def cmd_next(a):
     st = load()
     x = next((y for y in st["tasks"] if y["status"] == AND), None)
@@ -498,11 +703,27 @@ def cmd_next(a):
     print(f"  branch: {x['branch']}")
     for r, b in x["base"].items():
         print(f"  repo {r}: {REPOS[r]} · base {b}")
-    print(f"  microtasks: {', '.join(x['tks']) or '-'} · ciclo de QA {x['ciclos']}/{CICLOS}")
+    print(f"  microtasks: {', '.join(x['tks']) or '-'} · ciclo de QA {x['ciclos']}/{CICLOS} · revisões reprovadas {x.get('revisoes', 0)}/{REVISOES}")
+    if x.get("review"):
+        print("  último commit revisado: " + ", ".join(f"{r}@{h[:8]}" for r, h in x["review"]["heads"].items()))
     if x["motivo"]:
         print(f"  motivo/apontamentos: {x['motivo']}")
     if novo:
         print(f"  abrir: loop.py open {x['id']}")
+
+
+def nomes_no_canvas(agentes):
+    """Nome completo de cada agente no Maestri: 'Forja' vira 'Forja · Software Engineer'. Sem achar um único, fica o curto, e o connect acusa."""
+    try:
+        lista = subprocess.run(["maestri", "list"], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        die("Comando `maestri` não encontrado. Rode no terminal do Orchestrator.")
+    nomes = set(re.findall(r'^\s*- name: "([^"]+)", role:', lista, re.M))
+    out = []
+    for ag in agentes:
+        achados = [n for n in nomes if n == ag or n.startswith(ag + " ")]
+        out.append(ag if ag in achados or len(achados) != 1 else achados[0])
+    return out
 
 
 def cmd_open(a):
@@ -529,12 +750,12 @@ def cmd_open(a):
                 ("qa", f"confirmação dispensada pelo humano para o {st['id']}: vale o APPROVED do Vigia"),
                 ("release", f"push e PR autorizados pelo humano para o {st['id']}; merge não")))
             t = re.sub(r"approvals_log: \[\][^\n]*", lambda m: "approvals_log:\n" + log, t)
-            pedido = (f"Especificação aprovada em `{x['dir']}/` (prd.md, {'design.md, ' if x.get('ui') else ''}techspec.md, microtasks.md). Só leitura." if x["dir"]
+            pedido = (f"Especificação aprovada em `{x['dir']}/` (prd.md, {'design.md, ' if x.get('ui') else ''}techspec.md, tasks.md e microtasks/). Só leitura, salvo o [x] do tasks.md." if x["dir"]
                       else f"Ajuste de integração pedido pelo juiz do lote:\n\n{x['motivo']}")
             t = t.replace("<texto literal do pedido>", pedido + "\n\nModo loop: as instruções de `software-factory/loop/instrucoes/` "
                           "valem sobre o fluxo normal do papel.")
         decl.append(["maestri", "note", "create", t, "--name", f"{x['id']}-{nome}", "--stack", x["id"], "--color", cor])
-    decl += [["maestri", "connect", x["id"], ag] for ag in AGENTES]
+    decl += [["maestri", "connect", x["id"], ag] for ag in nomes_no_canvas(AGENTES)]
     bad = 0
     for c in decl:
         try:
@@ -571,8 +792,15 @@ def cmd_gate(a):
             bad.append(f"{r}: a branch não contém {base}")
         log += git(repo, "log", "--format=%s%n%b", f"{base}..{h}") + "\n"
         rel = os.path.relpath(TASKS, git(repo, "rev-parse", "--show-toplevel") or repo)
-        if not rel.startswith("..") and git(repo, "diff", "--name-only", base, h, "--", rel):
-            bad.append(f"{r}: a branch altera {rel} (a especificação é só leitura no loop)")
+        if not rel.startswith(".."):
+            lista = os.path.join(rel, os.path.basename(x["dir"]), "tasks.md") if x["dir"] else ""
+            depois = git(repo, "show", f"{h}:{lista}") if lista else ""
+            so_progresso = bool(depois) and sem_progresso(depois) == sem_progresso(git(repo, "show", f"{base}:{lista}"))
+            if [f for f in alterados(repo, base, h, [f":(literal){rel}"]) if not (f == lista and so_progresso)]:
+                bad.append(f"{r}: a branch altera {rel} (no loop, só o [x] do tasks.md da própria task pode mudar)")
+            faltam = [tk for tk in x["tks"] if lista and not re.search(rf"^\s*-\s*\[[xX]\]\s*{tk}\b", depois, re.M)]
+            if faltam:
+                bad.append(f"{r}: sem [x] no tasks.md: {', '.join(faltam)}")
         regras = [f":(literal){p}" for p in caminho_real(repo, base, SKILL_PROJ)] + [f":(glob){p}" for p in PROTEGIDOS]
         mexeu = alterados(repo, base, h, regras)
         if mexeu:
@@ -616,8 +844,69 @@ def cmd_gate(a):
         save(st)
         sys.exit(3 if x["status"] == BLO else 1)
     x["gate"] = hs
+    if x.get("pronto") != hs:       # `antes` é o commit que estava com quem revisa quando ele fez um ajuste
+        x["antes"], x["pronto"] = x.get("pronto") or {}, hs
     save(st)
     print(f"GATE {x['id']}: OK · " + ", ".join(f"{r}@{h[:8]}" for r, h in hs.items()))
+
+
+def cmd_review(a):
+    st = load()
+    x = active(st, a.task)
+    if not x["gate"] or x["gate"] != heads(x):
+        die("A task mudou depois da última verificação (ou ainda não passou). Rode `loop.py gate` antes de registrar a revisão.")
+    if a.veredito == "aprovado":
+        x["review"] = {"heads": x["gate"], "em": now()}
+        save(st)
+        print(f"REVISÃO {x['id']}: APROVADA · " + ", ".join(f"{r}@{h[:8]}" for r, h in x["gate"].items()))
+        return
+    if not a.motivo:
+        die("Informe os apontamentos: loop.py review TASK-NNN reprovado \"<resumo>\"", 2)
+    x["gate"], x["motivo"], x["revisoes"] = {}, a.motivo, x.get("revisoes", 0) + 1
+    if x["revisoes"] > REVISOES:
+        block(st, x, f"{REVISOES} correções de revisão esgotadas; último: {a.motivo}")
+        save(st)
+        sys.exit(3)
+    save(st)
+    print(f"CORREÇÃO AUTORIZADA: {x['id']} · revisão {x['revisoes']}/{REVISOES}")
+
+
+def limites_do_ajuste(repo, de, para):
+    """Motivos para o ajuste não ser pequeno. Teste não conta no tamanho."""
+    if not de or git(repo, "merge-base", de, para) != de:
+        return ["não parte do commit que estava em revisão"]
+    bad = []
+    vigiados = alterados(repo, de, para, [f":(glob){p}" for p in VIGIADOS])
+    if vigiados:
+        bad.append(f"toca configuração vigiada: {', '.join(vigiados)}")
+    todos = git(repo, "diff", "--numstat", "--no-renames", de, para, check=True).splitlines()
+    if any(ln.startswith("-\t") for ln in todos):
+        bad.append("altera arquivo binário (imagem golden?)")
+    producao = git(repo, "diff", "--numstat", "--no-renames", de, para, "--", ".", *[f":(exclude,glob){p}" for p in TESTES], check=True).splitlines()
+    linhas = sum(int(n) for ln in producao for n in ln.split("\t")[:2] if n.isdigit())
+    if linhas > AJUSTE_LINHAS or len(producao) > AJUSTE_ARQUIVOS:
+        bad.append(f"{linhas} linhas em {len(producao)} arquivos de produção (máximo: {AJUSTE_LINHAS} em {AJUSTE_ARQUIVOS})")
+    return bad
+
+
+def cmd_ajuste(a):
+    st = load()
+    x = active(st, a.task)
+    if not x["gate"] or x["gate"] != heads(x):
+        die("Rode `loop.py gate` no commit do ajuste antes de registrá-lo.")
+    de = x.get("antes", {}) if a.autor == "crivo" else (x.get("review") or {}).get("heads", {})
+    mudou = {r: h for r, h in x["gate"].items() if h != de.get(r)}
+    if not mudou:
+        die("Nada mudou desde o commit que estava em avaliação.")
+    if len(x.get("ajustes", [])) >= AJUSTES:
+        die(f"A task já teve {AJUSTES} ajustes diretos. Siga o caminho normal.")
+    bad = [f"{r}: {m}" for r, h in mudou.items() for m in limites_do_ajuste(REPOS[r], de.get(r), h)]
+    if bad:
+        die("AJUSTE RECUSADO: " + "; ".join(bad) + ". Siga o caminho normal.")
+    x.setdefault("ajustes", []).append({"autor": a.autor, "resumo": a.resumo, "heads": x["gate"], "em": now()})
+    x["review"] = {"heads": x["gate"], "em": now()}
+    save(st)
+    print(f"AJUSTE {x['id']}: ACEITO · {a.autor} · {len(x['ajustes'])}/{AJUSTES} · " + ", ".join(f"{r}@{h[:8]}" for r, h in mudou.items()))
 
 
 def cmd_qa(a):
@@ -625,17 +914,23 @@ def cmd_qa(a):
     x = active(st, a.task)
     if not x["gate"] or x["gate"] != heads(x):
         die("A task mudou depois da última verificação (ou ainda não passou). Rode `loop.py gate` antes de registrar o QA.")
+    if (x.get("review") or {}).get("heads") != x["gate"]:
+        die("Falta a revisão de código deste commit. Registre com `loop.py review` antes do QA.")
     m = re.fullmatch(r"(\d+)/(\d+)", a.ca or "")
     humano = sorted(set(re.findall(r"CA-\d+", " ".join(a.humano or []))))
+    no_pr = sorted(set(re.findall(r"CA-\d+", " ".join(a.pr or []))))
     if x["dir"]:
+        if no_pr != sorted(x.get("pr", [])):
+            die(f"--pr precisa citar exatamente os CAs marcados [pr] no prd.md: {', '.join(sorted(x.get('pr', []))) or 'nenhum'}.")
         extra = [c for c in humano if c not in x["humano"]]
         if extra:
             die(f"{', '.join(extra)} não está marcado [humano] no prd.md: precisa ser testado pelo Vigia ou a task é bloqueada.")
-        if not m or int(m.group(2)) != len(x["cas"]) or int(m.group(1)) + len(humano) != len(x["cas"]):
-            die(f"A conta não fecha: o PRD tem {len(x['cas'])} CAs. Informe --ca <atendidos>/{len(x['cas'])} e, se houver, --humano com os que faltam.")
-    x["qa"] = {"heads": x["gate"], "ca": a.ca or "-", "humano": humano, "em": now()}
+        if not m or int(m.group(2)) != len(x["cas"]) or int(m.group(1)) + len(humano) + len(no_pr) != len(x["cas"]):
+            die(f"A conta não fecha: o PRD tem {len(x['cas'])} CAs. Informe --ca <atendidos>/{len(x['cas'])} e, se houver, --humano e --pr com os que faltam.")
+    x["qa"] = {"heads": x["gate"], "ca": a.ca or "-", "humano": humano, "pr": no_pr, "em": now()}
     save(st)
-    print(f"QA {x['id']}: APROVADO · {a.ca or '-'} CAs" + (f" · para o humano: {', '.join(humano)}" if humano else ""))
+    print(f"QA {x['id']}: APROVADO · {a.ca or '-'} CAs" + (f" · para o humano: {', '.join(humano)}" if humano else "")
+          + (f" · a provar no CI do PR: {', '.join(no_pr)}" if no_pr else ""))
 
 
 def cmd_reject(a):
@@ -660,6 +955,30 @@ def cmd_block(a):
     save(st)
 
 
+def conferir_prs(x, prs, h, sem_ci):
+    """Recusa a entrega sem PR aberto no commit validado e com o CI verde. Devolve os checks aprovados."""
+    verdes, pendentes, vermelhos = [], [], []
+    for r, url in prs.items():
+        p = consultar_pr(url)
+        if p["state"] != "OPEN":
+            die(f"{r}: o PR {url} está {p['state']}, não aberto.")
+        if p["headRefOid"] != h[r]:
+            die(f"{r}: o PR {url} está no commit {p['headRefOid'][:8]}, e o validado é {h[r][:8]}.")
+        c = resumir_checks(p["statusCheckRollup"])
+        verdes += c["verde"]
+        pendentes += c["pendente"]
+        vermelhos += c["vermelho"]
+    if vermelhos:
+        die(f"CI REPROVADO: {', '.join(vermelhos)}. Defeito da task: `loop.py reject {x['id']} \"CI: <resumo>\"` e devolva à Forja.")
+    if sem_ci:
+        return verdes
+    if pendentes:
+        die(f"CI EM ANDAMENTO: {', '.join(pendentes)}. Espere terminar e rode o deliver de novo.")
+    if x.get("pr") and not verdes:
+        die(f"Nenhum check aprovado no PR, e {', '.join(x['pr'])} depende do CI. Confira se o workflow disparou.")
+    return verdes
+
+
 def cmd_deliver(a):
     st = load()
     x = active(st, a.task)
@@ -673,9 +992,33 @@ def cmd_deliver(a):
     for r, c in h.items():
         if git(REPOS[r], "rev-parse", "--verify", "-q", "refs/remotes/origin/" + x["branch"]) != c:
             die(f"{r}: o commit validado {c[:8]} não está em origin/{x['branch']}. Faça o push.")
+    verdes = conferir_prs(x, {r: prs[r] for r in h}, h, a.sem_ci)
+    x["sem_ci"] = a.sem_ci or ""
     x["prs"], x["status"], x["motivo"], x["fim"] = {r: prs[r] for r in h}, ENT, "", now()
     save(st)
-    print(f"ENTREGUE: {x['id']} · " + " ".join(x["prs"].values()))
+    print(f"ENTREGUE: {x['id']} · " + " ".join(x["prs"].values()) + (f" · CI verde: {', '.join(verdes)}" if verdes else " · sem CI neste PR") + aviso_sem_ci(x))
+
+
+def cmd_ci(a):
+    """O CI dispensado na entrega terminou: confere no GitHub e retira a dispensa."""
+    st = load()
+    x = get(st, a.task)
+    if x["status"] != ENT or not x.get("sem_ci"):
+        die(f"{x['id']} não foi entregue com o CI dispensado.")
+    verdes = []
+    for r, url in x["prs"].items():
+        p = consultar_pr(url)
+        if p["headRefOid"] != x["qa"]["heads"][r]:
+            die(f"{r}: o PR {url} não está no commit validado.")
+        c = resumir_checks(p["statusCheckRollup"])
+        if c["vermelho"] or c["pendente"]:
+            die(f"{r}: CI ainda não está verde: {', '.join(c['vermelho'] + c['pendente'])}.")
+        verdes += c["verde"]
+    if not verdes:
+        die("Nenhum check aprovado no PR.")
+    x["sem_ci"] = ""
+    save(st)
+    print(f"CI {x['id']}: VERDE · {', '.join(verdes)}" + (f" · provados: {', '.join(x['pr'])}" if x.get("pr") else ""))
 
 
 def precisa_juiz(st):
@@ -706,13 +1049,19 @@ def cmd_judge(a):
     save(st)
 
 
+def aviso_sem_ci(x):
+    if not x.get("sem_ci"):
+        return ""
+    return f" · CI DISPENSADO ({x['sem_ci']})" + (f", NÃO PROVADO: {', '.join(x['pr'])}" if x.get("pr") else "")
+
+
 def show(st):
     n = {s: sum(1 for x in st["tasks"] if x["status"] == s) for s in (ENT, BLO, PEND, AND)}
     print(f"STATUS DO LOOP · {st['id']} · {now()}")
     for x in st["tasks"]:
         d = " ".join(x["prs"].values()) if x["status"] == ENT else x["motivo"]
         ca = f" · QA {x['qa']['ca']}" + (f" (humano: {', '.join(x['qa']['humano'])})" if x["qa"]["humano"] else "") if x["qa"] else ""
-        print(f"  {x['id']} {x['status']} · {x['titulo']}{ca}{' · ' + d if d else ''}")
+        print(f"  {x['id']} {x['status']} · {x['titulo']}{ca}{' · ' + d if d else ''}{aviso_sem_ci(x)}")
     j = st["juiz"][-1]["veredito"].upper() if st["juiz"] else ("PENDENTE" if n[ENT] or n[PEND] or n[AND] else "NÃO SE APLICA")
     print(f"  Entregues: {n[ENT]} · Bloqueadas: {n[BLO]} · Pendentes: {n[PEND] + n[AND]} · Juiz: {j}")
     print(f"  LOTE: {'ENCERRADO' if st['encerrado'] else 'ABERTO'}")
@@ -729,12 +1078,11 @@ def cmd_status(a):
 
 
 def cmd_goal(a):
+    """Curto de propósito: as restrições e o modo de conduzir estão na skill."""
     st = load()
-    t = a.turnos or 20 * len(st["tasks"]) + 10
-    print(f"/goal Conduza o {st['id']} com a skill agents-loop até o fim. Cumprido quando a saída do comando `loop.py close`, executado nesta "
-          f"conversa, mostrar \"{st['id']}\", \"Pendentes: 0\" e \"LOTE: ENCERRADO\". Tasks BLOQUEADAS com motivo contam como resolvidas. "
-          f"Texto escrito sem a saída real do comando não conta. Restrições: não alterar specs, não fazer merge, não fazer push em {BASE}, "
-          f"não encerrar com --forcar. Ou pare após {t} turnos e relate o que falta.")
+    ids = " ".join(x["id"].removeprefix("TASK-") for x in st["tasks"])
+    limite = f", ou {a.turnos} turnos" if a.turnos else ""
+    print(f'/goal agents-loop {ids}: até a saída do loop.py close mostrar "LOTE: ENCERRADO"{limite}')
 
 
 def cmd_close(a):
@@ -778,17 +1126,21 @@ def cmd_merged(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = ap.add_subparsers(dest="cmd", required=True)
-    p = s.add_parser("new"); p.add_argument("nome")
+    p = s.add_parser("new"); p.add_argument("nome"); p.add_argument("--parte")
     p = s.add_parser("check"); p.add_argument("ids", nargs="*")
     p = s.add_parser("init"); p.add_argument("ids", nargs="+"); p.add_argument("--ok", action="append", default=[])
+    p = s.add_parser("estrutura"); p.add_argument("ids", nargs="*"); p.add_argument("--corrigir", action="store_true")
     s.add_parser("base")
     s.add_parser("next")
-    for c in ("open", "gate"):
+    s.add_parser("cancelar")
+    for c in ("open", "gate", "ci"):
         p = s.add_parser(c); p.add_argument("task")
-    p = s.add_parser("qa"); p.add_argument("task"); p.add_argument("veredito", choices=["aprovado"]); p.add_argument("--ca"); p.add_argument("--humano", nargs="*")
+    p = s.add_parser("qa"); p.add_argument("task"); p.add_argument("veredito", choices=["aprovado"]); p.add_argument("--ca"); p.add_argument("--humano", nargs="*"); p.add_argument("--pr", nargs="*")
+    p = s.add_parser("review"); p.add_argument("task"); p.add_argument("veredito", choices=["aprovado", "reprovado"]); p.add_argument("motivo", nargs="?")
+    p = s.add_parser("ajuste"); p.add_argument("task"); p.add_argument("autor", choices=["crivo", "vigia"]); p.add_argument("resumo")
     for c in ("reject", "block"):
         p = s.add_parser(c); p.add_argument("task"); p.add_argument("motivo")
-    p = s.add_parser("deliver"); p.add_argument("task"); p.add_argument("--pr", action="append", default=[])
+    p = s.add_parser("deliver"); p.add_argument("task"); p.add_argument("--pr", action="append", default=[]); p.add_argument("--sem-ci")
     p = s.add_parser("judge"); p.add_argument("veredito", choices=["aprovado", "reprovado"]); p.add_argument("resumo")
     s.add_parser("status")
     p = s.add_parser("goal"); p.add_argument("--turnos", type=int)

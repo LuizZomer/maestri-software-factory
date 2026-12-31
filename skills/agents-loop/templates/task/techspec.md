@@ -5,6 +5,9 @@ status: rascunho          # rascunho | aprovado
 
 ## 1. Solução e arquitetura envolvida
 ## 2. Arquivos e módulos (caminhos reais)
+<!-- Primeiro a árvore das pastas tocadas, separada por assunto e em inglês, com o que já existe e o que entra. Regras: "Organização em pastas" do codigo.md. -->
+```text
+```
 | Repo | Arquivo/módulo | Mudança |
 |---|---|---|
 ## 3. Contratos, entidades e migrations

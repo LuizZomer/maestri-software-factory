@@ -21,7 +21,8 @@ repos: []                 # nomes das pastas em REPOS do factory.conf, ex.: [api
 | RN-01 | | |
 ## 6. Critérios de aceitação
 <!-- Um comportamento por linha, testável. Marque [humano] SÓ o que a IA não consegue testar
-     (ex.: aprovação estética). O resto o Vigia testa no loop. -->
+     (ex.: aprovação estética). Marque [pr] SÓ o que o CI prova depois de aberto o PR
+     (ex.: "o CI do PR termina verde"). O resto o Vigia testa no loop. -->
 - [ ] CA-01 — Dado … quando … então …
 ## 7. Estados, exceções e erros
 ## 8. Dúvidas em aberto

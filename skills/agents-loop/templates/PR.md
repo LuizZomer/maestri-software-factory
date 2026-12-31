@@ -16,10 +16,16 @@
 ## Critérios de aceitação
 | CA | Resultado | Evidência |
 |---|---|---|
-| CA-01 | atendido / para o humano | |
+| CA-01 | atendido / para o humano / provado pelo CI deste PR | |
 
 ## Verificação
 <!-- Resultado da verificação completa da task. Testes existentes alterados e o motivo. -->
+
+## Revisão de código
+<!-- Resultado do review.md: o que foi corrigido e as sugestões que ficaram em aberto. -->
+
+## Ajustes diretos
+<!-- Correções pequenas feitas pelo Crivo ou pelo Vigia, sem voltar à Forja: quem, o que mudou, commit. Ou "Nenhum". Merecem o seu olhar: quem corrigiu foi quem aprovou. -->
 
 ## Para você testar
 <!-- Só os CAs marcados [humano]. "Nada" se não houver. -->
