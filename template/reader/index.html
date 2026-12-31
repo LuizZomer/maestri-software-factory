@@ -103,7 +103,9 @@ body{background:var(--bg);color:var(--ink);font:var(--fs)/1.65 -apple-system,Bli
 .md th{background:var(--soft);text-align:left;font-weight:650;font-size:.92em;color:var(--muted);position:sticky;top:0}
 .md th,.md td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .md tr:last-child td{border-bottom:0}
-.md td:first-child{white-space:nowrap}
+.md td{max-width:34em;overflow-wrap:break-word}
+.md td a,.md td code{overflow-wrap:anywhere;word-break:break-word}
+.md td:first-child{min-width:5em;max-width:24em}
 .md tr.flash td{background:var(--amber-soft)}
 .chip{display:inline-block;font:600 .78em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:0 .45em;border-radius:5px;background:var(--accent-soft);color:var(--accent);cursor:pointer;white-space:nowrap}
 .chip:hover{outline:1px solid var(--accent)}
@@ -181,7 +183,7 @@ function theme(){const r=document.documentElement;r.dataset.theme=r.dataset.them
 (function init(){if(localStorage.fs)document.documentElement.style.setProperty("--fs",localStorage.fs+"px");const t=localStorage.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t})();
 
 function docKey(name){const m=name.match(/(\d\d-[A-Z-]+)$/);return m?m[1]:null}
-const norm=s=>s.replace(/TASK-(?:\d+|XXX)|QA-[A-Za-z0-9_]+/g,"T").replace(/\s+/g," ").trim();
+const norm=s=>s.replace(/TASK-(?:\d+(?:-\d+)?|XXX)|QA-[A-Za-z0-9_]+/g,"T").replace(/\s+/g," ").trim();
 function classify(md,k){
   if(k&&state.tpl[k]&&norm(md)===state.tpl[k])return "empty";
   const body=md.split("\n").filter(l=>l.trim()&&!/^#|^>|^\|[-| ]+\|$|^- \[ \]\s*$|^```/.test(l.trim()));
