@@ -6,3 +6,7 @@ DOCS_PROJECT_PATH="{{DOCS_PROJECT_PATH}}"   # ex.: Clientes/<Cliente>/<Projeto>
 CLICKUP_LIST="{{CLICKUP_LIST}}"
 BASE_BRANCH="{{BASE_BRANCH}}"                 # ex.: develop
 AGENTS="Lumen Girder Prisma Forja Vigia Farol"
+# --- /automatic-agents-flow (opcional: só para projetos com backlog local gerado por /backlog)
+BACKLOG_DIR=""          # ex.: {{WORKSPACE_ROOT}}/wms/docs/backlog (vazio = procura <repo>/docs/backlog em REPOS)
+AUTO_WIP="2"            # máximo de tarefas do backlog abertas ao mesmo tempo na fábrica
+AUTO_PHASE_WINDOW="0"   # 0 = só puxa tasks da fase atual; 1 = também da próxima
